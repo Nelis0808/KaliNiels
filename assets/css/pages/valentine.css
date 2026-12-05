@@ -179,6 +179,38 @@
   z-index: 6;
 }
 
+/* -------- "Ja" groeit evenredig --------
+   De grootte komt uit EEN getal (--yes-scale, door valentine.js gezet) dat alleen de
+   font-size bepaalt. Padding, hoogte en lijnhoogte staan in em, dus tekst én knop
+   groeien samen en de verhouding (breedte : hoogte) blijft exact gelijk: er wordt
+   nergens in één richting uitgerekt. De overgang op font-size laat het groeien
+   geleidelijk gebeuren i.p.v. te springen. */
+.val-btn-yes {
+  --yes-scale: 1.25;   /* startgrootte: net groter dan "Nee" (zie YES_START in valentine.js) */
+  /* nooit groter dan het scherm aankan, ook niet op een smalle telefoon */
+  font-size: min(calc(1rem * var(--yes-scale)), 13vw, 22vh);
+  line-height: 1.4;
+  min-height: 0;
+  padding: 0.875em 1.75em;               /* = de 14px 28px van .btn bij 1rem */
+  transition: font-size 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+              transform var(--transition-fast),
+              box-shadow var(--transition-fast);
+}
+
+/* Zodra de knop los van de flow staat: left/top wijzen naar het MIDDEN van de knop en
+   `translate` schuift 'm een halve breedte/hoogte terug. Daardoor groeit hij vanuit zijn
+   midden en blijft hij gecentreerd, hoe groot hij ook wordt, zonder de layout te raken
+   (hij is position: fixed). `translate` staat los van `transform`, dus de hover-/
+   active-schaal van .btn blijft gewoon werken. */
+.val-btn-yes.val-btn--roaming {
+  translate: -50% -50%;
+  transition: left 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+              top 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+              font-size 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.3s ease,
+              box-shadow var(--transition-fast);
+}
+
 /* laatste zet van Nee: een bewust tragere, vloeiende glijbeweging
    naar precies onder de Ja-knop, zodat je 'm echt ziet wegschuiven */
 .val-btn-no.val-btn--hiding {
@@ -244,6 +276,7 @@
     animation: none !important;
   }
   .val-btn--roaming,
+  .val-btn-yes,
   .val-btn-no.val-btn--hiding {
     transition: none !important;
   }

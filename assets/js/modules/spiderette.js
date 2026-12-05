@@ -80,12 +80,15 @@
 // BlackJack's canAffordDouble().
 //
 // DOUBLE-CLICK: double-clicking a movable card/run auto-moves it to
-// the best legal destination. It first looks for a destination pile
-// whose top card matches by COLOUR (red/black) one rank higher; if
-// none exists, it falls back to the first legal destination
-// regardless of colour (matching the relaxed single-click rule). An
-// empty column is used only if no non-empty destination is legal.
-//
+// the best legal destination, in this order:
+//   1. a pile whose top card has the SAME COLOUR as the card you click
+//      (red on red, black on black) one rank higher. Several of those?
+//      The one with the LONGEST same-colour run already built wins
+//      (ties: leftmost).
+//   2. otherwise a pile of the other colour, again preferring the
+//      longest run already built there.
+//   3. an empty column is used only if no non-empty destination is legal.
+
 // CARDS: same image set/quirks as blackjack.js (ace of spades and
 // all face cards have a trailing "2" in their filename) — see
 // cardImageFile() below, identical logic, duplicated on purpose so
@@ -1044,12 +1047,31 @@ export function initSpiderette() {
    *  requireSameColour=true only considers destinations whose top card
    *  matches the moving card's colour; non-empty destinations are
    *  preferred over empty columns in both passes. */
+  /** Lengte van de reeks die al aan het eind van een kolom ligt: openliggende kaarten van dezelfde kleur, elk precies één rang lager dan de vorige (dus precies wat isMovableRun() als "reeks" ziet). */
+  function sequenceLengthAtEnd(col) {
+    const pile = columns[col];
+    if (pile.length === 0) return 0;
+    const colour = cardColour(pile[pile.length - 1].suit);
+    let len = 0;
+    for (let i = pile.length - 1; i >= 0; i--) {
+      if (!pile[i].faceUp || cardColour(pile[i].suit) !== colour) break;
+      len++;
+      if (i === 0 || rankIndex(pile[i - 1].rank) !== rankIndex(pile[i].rank) + 1) break;
+    }
+    return len;
+  }
+
+  /** Kiest de beste kolom voor een automatische zet.
+   *  - requireSameColour = true : alleen kolommen waarvan de bovenste kaart dezelfde kleur heeft als de kaart die je verplaatst (rode kaart op rood, zwarte op zwart).
+   *  - requireSameColour = false: elke legale kolom met een kaart erin (in de praktijk dus de andere kleur, want de eerste ronde zocht al dezelfde kleur), en als allerlaatste een lege kolom.
+   *  Zijn er meerdere mogelijkheden, dan wint de kolom met de LANGSTE reeks die er al ligt; bij gelijke stand de meest linkse. */
   function findBestDestination(fromCol, fromIndex, requireSameColour) {
+    let best = null;
+    let bestLen = -1;
     let emptyFallback = null;
     for (let toCol = 0; toCol < COLUMN_COUNT; toCol++) {
       if (toCol === fromCol) continue;
-      const destPile = columns[toCol];
-      if (destPile.length === 0) {
+      if (columns[toCol].length === 0) {
         if (!requireSameColour && emptyFallback === null && canDrop(fromCol, fromIndex, toCol)) {
           emptyFallback = toCol;
         }
@@ -1058,9 +1080,14 @@ export function initSpiderette() {
       const isLegal = requireSameColour
         ? canDropSameColour(fromCol, fromIndex, toCol)
         : canDrop(fromCol, fromIndex, toCol);
-      if (isLegal) return toCol;
+      if (!isLegal) continue;
+      const len = sequenceLengthAtEnd(toCol);
+      if (len > bestLen) {
+        best = toCol;
+        bestLen = len;
+      }
     }
-    return emptyFallback;
+    return best !== null ? best : emptyFallback;
   }
 
   // Handles a click on an empty column/pile background: attempts a move there if something's selected

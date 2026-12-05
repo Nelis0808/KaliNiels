@@ -61,6 +61,7 @@ import { initBlackjack } from './modules/blackjack.js';
 import { initSpiderette } from './modules/spiderette.js';
 import { initSnake } from './modules/snake.js';
 import { initWallz } from './modules/wallz.js';
+import { initQwixx } from './modules/qwixx.js';
 import { initStudyTimer } from './modules/study-timer.js';
 import { initStudyTimerBadge } from './modules/study-timer-badge.js';
 import { initNoAutofill } from './modules/no-autofill.js';
@@ -169,6 +170,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   safeInit('initSpiderette', initSpiderette);       // games/spiderette.html
   safeInit('initSnake', initSnake);                 // games/snake.html
   safeInit('initWallz', initWallz);
+  safeInit('initQwixx', initQwixx);                 // games/qwixx.html
   safeInit('initStudyTimer', initStudyTimer);                 // games/wallz.html
   safeInit('initValentine', initValentine);         // valentine.html
   safeInit('initDevPage', initDevPage);              // dev.html (hidden admin/testing tools)

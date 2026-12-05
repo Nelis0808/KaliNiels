@@ -36,6 +36,25 @@ p {
   max-width: 65ch;
 }
 
+/* Status- en laadregels ("Laden…", "Steden laden…", "Bezig met laden…", fout- en lege-lijstmeldingen, ...).
+   Zonder dit kapt de globale `p { max-width: 65ch }` hierboven de regel af op een breedte die
+   kleiner is dan de pagina en laat hem, zonder auto-marge, links beginnen: `text-align: center`
+   centreerde dan alleen de tekst BINNEN dat te smalle vlak, dus de tekst leek ergens links van
+   het midden te staan. Deze regels zijn altijd over de volle breedte en gecentreerd.
+   Een nieuwe status-/laadregel hoeft hier alleen aan de lijst te worden toegevoegd. */
+.dl-status,      /* dealtjes.html */
+.sl-status,      /* lijstje.html, todo.html, clothing.html, snack-rating.html */
+.pg-status,      /* photos.html */
+.rpt-status,     /* recepten.html, ah-recepten.html */
+.rz-status,      /* reizen.html, reizen/land.html */
+.tm-status,      /* ticketmaster.html */
+.ttt-status {    /* spelletjes: o.a. "Woordenlijst laden…" bij galgje en wordle */
+  width: 100%;
+  max-width: none;
+  margin-inline: auto;
+  text-align: center;
+}
+
 /* Small text */
 small { font-size: var(--fs-sm); }
 

@@ -104,6 +104,7 @@ depending on where you deploy.
 | Hangman — custom word (one player sets the word for the other) | `games/hangman-custom.html` |
 | BlackJack (against the dealer, real chip balance when logged in) | `games/blackjack.html` |
 | Spiderette (1-suit Spider solitaire, every deal provably solvable) | `games/spiderette.html` |
+| Qwixx (dice game, 2–4 players pass-and-play on one device; cards built in HTML/CSS) | `games/qwixx.html` |
 
 BlackJack and Spiderette share **one** chip balance (see §6) — chips
 won in either game are immediately spendable in the other.

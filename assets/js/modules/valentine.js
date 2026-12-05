@@ -6,7 +6,8 @@
 //   het scherm (en wordt groter, als een soort "hoofdknop").
 // - Na een willekeurig aantal ontwijkingen (3-10) verstopt "Nee" zich
 //   precies achter "Ja", zodat hij niet meer aan te klikken is.
-// - Elke keer dat "Nee" wegspringt wordt "Ja" een stukje groter.
+// - Elke keer dat "Nee" wegspringt wordt "Ja" een stukje groter (tekst en knop
+//   evenredig, via font-size + em-padding).
 // - Zodra "Nee" onder "Ja" is gedoken wordt de Nee-knop helemaal verwijderd.
 // - Klikken op "Ja" toont het bedankbericht, wisselt de foto, en laat
 //   hartjes/sterren over het scherm vallen.
@@ -34,16 +35,20 @@ export function initValentine() {
   let hasStarted = false; // has the chase begun (Ja moved to center)?
   let settled = false; // has Nee hidden behind Ja for good?
   let moveCount = 0;
-  let yesScale = 1; // groeit na elke ontwijking van "Nee"
-  const YES_GROWTH = 0.12; // +12% per sprong (vanuit het midden van de knop)
+  const YES_START = 1.25; // "Ja" begint iets groter dan "Nee" (moet gelijk zijn aan --yes-scale in valentine.css)
+  let yesScale = YES_START; // groeit na elke ontwijking van "Nee"
+  const YES_GROWTH = 0.2; // +20% per sprong; tekst en knop groeien samen (zie valentine.css)
+  const YES_STOP_AT_JUMP = 8; // vanaf de 8e sprong groeit "Ja" niet meer; "Nee" springt en animeert wel gewoon door
   const vanishAfter = 3 + Math.floor(Math.random() * 8); // random 3-10 inclusive
 
   // Freezes a button's current on-screen position as inline left/top,
   // so it can be detached from normal flow without jumping.
-  function fixToCurrentPosition(btn) {
+  // anchorCenter = true: left/top wijzen naar het MIDDEN van de knop (voor "Ja", die
+  // vanuit zijn midden groeit; zie `translate` in valentine.css).
+  function fixToCurrentPosition(btn, anchorCenter = false) {
     const rect = btn.getBoundingClientRect();
-    btn.style.left = `${rect.left}px`;
-    btn.style.top = `${rect.top}px`;
+    btn.style.left = `${rect.left + (anchorCenter ? rect.width / 2 : 0)}px`;
+    btn.style.top = `${rect.top + (anchorCenter ? rect.height / 2 : 0)}px`;
   }
 
   // Standard clamp helper
@@ -82,7 +87,7 @@ export function initValentine() {
     hasStarted = true;
 
     // Beide knoppen loskoppelen van de normale flow, op hun huidige plek.
-    fixToCurrentPosition(yesBtn);
+    fixToCurrentPosition(yesBtn, true);
     fixToCurrentPosition(noBtn);
     yesBtn.classList.add('val-btn--roaming');
     noBtn.classList.add('val-btn--roaming');
@@ -95,9 +100,8 @@ export function initValentine() {
     requestAnimationFrame(() => {
       const referenceEl = container || stage;
       const refRect = referenceEl.getBoundingClientRect();
-      const yesWidth = yesBtn.offsetWidth;
-      const targetLeft = refRect.left + refRect.width / 2 - yesWidth / 2;
-      yesBtn.style.left = `${targetLeft}px`;
+      // left wijst naar het midden van de knop, dus direct het midden van de container
+      yesBtn.style.left = `${refRect.left + refRect.width / 2}px`;
     });
   }
 
@@ -131,11 +135,12 @@ export function initValentine() {
     window.setTimeout(finalizeHidden, 900);
   }
 
-  // "Ja" een stukje groter na elke sprong van "Nee". Via transform: scale zodat
-  // de knop vanuit zijn eigen midden groeit en op dezelfde plek blijft staan.
+  // "Ja" een stukje groter na elke sprong van "Nee". We zetten alleen het getal
+  // --yes-scale; de CSS maakt daar een font-size van (met em-padding en een vloeiende
+  // overgang), zodat tekst en knop gelijkmatig meegroeien en de verhouding gelijk blijft.
   function growYes() {
     yesScale += YES_GROWTH;
-    yesBtn.style.transform = `scale(${(yesScale * 2).toFixed(2)}, ${yesScale.toFixed(2)})`;
+    yesBtn.style.setProperty('--yes-scale', yesScale.toFixed(2));
   }
 
   // Runs one dodge: starts the chase if needed, then either hides "Nee"
@@ -145,7 +150,8 @@ export function initValentine() {
 
     startChase();
     moveCount += 1;
-    growYes();
+    // "Ja" groeit alleen de eerste 7 keer; daarna blijft hij even groot terwijl "Nee" blijft springen.
+    if (moveCount < YES_STOP_AT_JUMP) growYes();
 
     if (moveCount >= vanishAfter) {
       hideNeeUnderJa();

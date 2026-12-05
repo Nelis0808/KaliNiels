@@ -219,7 +219,24 @@ a.dl-card-image { cursor: pointer; }
   gap: var(--space-3);
   margin-top: var(--space-4);
 }
-.dl-no-items { color: var(--color-text-muted); text-align: center; padding: var(--space-4) 0; }
+.dl-category-empty {
+  display: flex;
+  flex-direction: column;
+  min-height: 20rem;
+}
+.dl-category-empty .dl-no-items {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  /* De globale p { max-width: 65ch } (typography.css) maakte dit blok smaller
+     dan de kaart, waardoor het links bleef staan i.p.v. gecentreerd. */
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  color: var(--color-text-muted);
+  text-align: center;
+}
 
 /* == MODAL == */
 .dl-modal-overlay {

@@ -365,6 +365,7 @@ export function initDealtjes() {
 
     const chips = hasDays ? dayChips(filter) : '';
     const editable = editing.has(cat.id);
+    const isEmpty = cat.items.length === 0 || shown.length === 0;
 
     let content;
     if (cat.items.length === 0) content = '<p class="dl-no-items">Nog geen dealtjes in deze categorie.</p>';
@@ -373,7 +374,7 @@ export function initDealtjes() {
 
     const name = escapeHtml(cat.name);
     return `
-      <section class="dl-category" data-cat="${escapeHtml(cat.id)}" aria-label="${name}">
+      <section class="dl-category${isEmpty ? ' dl-category-empty' : ''}" data-cat="${escapeHtml(cat.id)}" aria-label="${name}">
         <div class="dl-category-head">
           <h2 class="dl-category-title">${cat.emoji ? `${escapeHtml(cat.emoji)} ` : ''}${name}</h2>
           <div class="dl-category-actions">
@@ -400,7 +401,7 @@ export function initDealtjes() {
       ? `<div class="dl-grid">${items.map(({ cat, item }) => renderCard(cat, item, { editable, showCategory: true })).join('')}</div>`
       : '<p class="dl-no-items">Geen dealtjes op deze dag.</p>';
     return `
-      <section class="dl-category" data-combined="1" aria-label="${escapeHtml(title)}">
+      <section class="dl-category${items.length === 0 ? ' dl-category-empty' : ''}" data-combined="1" aria-label="${escapeHtml(title)}">
         <div class="dl-category-head">
           <h2 class="dl-category-title">🗓️ ${escapeHtml(title)}</h2>
         </div>

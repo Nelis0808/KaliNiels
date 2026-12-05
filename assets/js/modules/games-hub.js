@@ -84,6 +84,13 @@ const games = [
     status: 'available',
   },
   {
+    title: 'Qwixx',
+    description: 'Kruis getallen aan en sluit rijen. Met 2 tot 4 spelers op één apparaat.',
+    href: 'games/qwixx.html',
+    emoji: '🎲',
+    status: 'available',
+  },
+  {
     title: 'Geheugenspel',
     description: 'Draai de kaartjes om en vind alle paren.',
     emoji: '🧠',

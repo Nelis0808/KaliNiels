@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<!--
+  QWIXX PAGE
+  Het dobbelspel Qwixx voor 2 tot 4 spelers, pass-and-play op één apparaat.
+  Alle logica staat in assets/js/modules/qwixx.js, alle opmaak (inclusief
+  de scorekaarten, die volledig in HTML/CSS zijn nagebouwd) in
+  assets/css/pages/qwixx.css. Dit bestand bevat alleen het skelet dat de
+  module vult: startscherm, spelbord, eindscherm en de confetti-canvas.
+  Zelfde "één script, guarded init-functie" patroon als alle andere
+  gamepagina's (zie blackjack.html / connect4.html).
+
+  Lives in the games/ subfolder, same relative-path rules as the
+  other game pages (see tictactoe.html's comment for details).
+-->
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Speel Qwixx met 2 tot 4 spelers op één apparaat.">
+  <meta name="theme-color" content="#F5F5F5">
+
+  <title>Qwixx</title>
+
+  <link rel="icon" href="../assets/icons/favicon.svg" type="image/svg+xml">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="../assets/css/main.css">
+  <link rel="stylesheet" href="../assets/css/pages/games.css">
+  <link rel="stylesheet" href="../assets/css/pages/qwixx.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Ga naar inhoud</a>
+
+  <noscript>
+    <p style="text-align:center; padding:1rem; background:#FFD700;">
+      Deze pagina heeft JavaScript nodig om te kunnen spelen.
+    </p>
+  </noscript>
+
+  <div data-include="header"></div>
+
+  <main id="main">
+    <section id="hero" class="hero">
+      <div class="container">
+        <h1>🎲 Qwixx</h1>
+        <p>Kruis getallen aan, sluit rijen af en maak de meeste punten.</p>
+      </div>
+    </section>
+
+    <section class="container" id="qxApp">
+      <a href="../games-hub.html" class="btn btn-outline ttt-back">&larr; Terug naar Games</a>
+
+      <!-- == STARTSCHERM == -->
+      <div id="qxSetup" class="qx-setup">
+        <h2 class="qx-setup-title">Wie doen er mee?</h2>
+
+        <div id="qxCount" class="qx-count" role="group" aria-label="Aantal spelers">
+          <button type="button" class="btn btn-outline" data-count="2" aria-pressed="true">2 spelers</button>
+          <button type="button" class="btn btn-outline" data-count="3" aria-pressed="false">3 spelers</button>
+          <button type="button" class="btn btn-outline" data-count="4" aria-pressed="false">4 spelers</button>
+        </div>
+
+        <!-- Gevuld door qwixx.js: naam + randkleur van de kaart per speler -->
+        <div id="qxPlayerForm" class="qx-player-form"></div>
+        <p class="qx-setup-hint">Alle spelers hebben dezelfde scorekaart. De gekozen kleur is de rand van jouw kaart, zodat je ze uit elkaar kunt houden.</p>
+
+        <button type="button" id="qxStart" class="btn btn-primary">🎲 Start het spel</button>
+
+        <details class="qx-rules">
+          <summary>Korte spelregels</summary>
+          <ul>
+            <li><strong>Wie begint:</strong> iedereen gooit één dobbelsteen, de hoogste begint (bij gelijkspel gooien alleen de gelijken opnieuw).</li>
+            <li><strong>Gooien:</strong> de actieve speler gooit alle 6 dobbelstenen (2 witte + rood, geel, groen, blauw).</li>
+            <li><strong>Aankruisen:</strong> <em>alle</em> spelers mogen de som van de 2 witte dobbelstenen aankruisen in elke kleur waar dat past. De gooiende speler mag daarnaast ook één witte + één gekleurde dobbelsteen optellen en aankruisen in de rij van díé kleur. Je mag zoveel kruisjes zetten als je kunt of wilt. Kruis je een hoger getal aan, dan worden de lagere getallen in die rij die ook mogelijk waren automatisch mee aangekruist (anders raken ze geblokkeerd).</li>
+            <li><strong>Richting:</strong> altijd van links naar rechts. Je mag getallen overslaan, maar alles links van je meest rechtse kruisje is dan geblokkeerd.</li>
+            <li><strong>Mislukte worp:</strong> de gooiende speler moet minstens één getal aankruisen, of kiest zelf het volgende −5-vakje op zijn kaart (niets aankruisen). Kan hij niets aankruisen, dan is −5 de enige keuze. Anderen krijgen nooit een mislukte worp.</li>
+            <li><strong>Rij sluiten:</strong> het laatste getal (12 bij rood/geel, 2 bij groen/blauw) mag als 5e kruisje of later: er moeten al minstens 4 andere kruisjes in die rij staan. Je krijgt er het slotje bij (telt als extra kruisje). Sluiten meerdere spelers dezelfde kleur in dezelfde ronde, dan beslist een dobbelduel wie het slotje krijgt.</li>
+            <li><strong>Einde:</strong> zodra alle rijen gesloten zijn, of iemand alle 4 mislukte worpen heeft.</li>
+            <li><strong>Punten:</strong> per kleur n × (n + 1) ÷ 2 (1 kruisje = 1, 2 = 3, 3 = 6, … 12 = 78), min 5 per mislukte worp.</li>
+          </ul>
+        </details>
+      </div>
+
+      <!-- == SPELBORD == -->
+      <div id="qxGame" class="qx-game hidden">
+        <!-- Startworp: wie begint? (gevuld door qwixx.js) -->
+        <div id="qxRolloff" class="qx-rolloff hidden"></div>
+
+        <!-- Het groene dobbelvlak: de dobbelstenen worden één keer gebouwd en daarna alleen bijgewerkt
+             (zodat de worp-animatie blijft werken). De gooi-knop staat in #qxAfter. -->
+        <div id="qxDice" class="qx-dice" aria-label="Dobbelstenen">
+          <div id="qxDiceRow" class="qx-dice-row"></div>
+          <!-- Rechts: "Gesloten" + plekjes voor de dobbelstenen van gesloten kleuren -->
+          <div id="qxClosedCol" class="qx-closed-col" aria-label="Gesloten kleuren"></div>
+        </div>
+
+        <!-- Eindscherm (boven de kaarten, zodat je die daarna nog kunt bekijken) -->
+        <div id="qxEnd" class="qx-end hidden"></div>
+
+        <div id="qxTabs" class="qx-tabs" role="group" aria-label="Spelerskaarten"></div>
+
+        <!-- "Volgende ronde" (boven de kaart, onder de kleine kaarten); de tekst in de knop wisselt, de knop zelf niet van maat -->
+        <div id="qxAfter" class="qx-after"></div>
+
+        <div id="qxStage" class="qx-stage"></div>
+      </div>
+
+      <!-- Popups: bevestiging bij "Volgende ronde" en het duel om een slotje -->
+      <div id="qxModal" class="qx-modal hidden">
+        <div id="qxModalBody" class="qx-modal-dialog"></div>
+      </div>
+
+      <div id="qxToast" class="qx-toast" role="status" aria-live="polite"></div>
+      <canvas id="qxConfetti" class="qx-confetti" aria-hidden="true"></canvas>
+    </section>
+  </main>
+
+  <!-- <div data-include="chrome-end"></div> Commented out, same reason as connect4.html -->
+
+  <script src="../assets/js/main-watchdog.js"></script>
+  <script type="module" src="../assets/js/main.js"></script>
+</body>
+</html>
