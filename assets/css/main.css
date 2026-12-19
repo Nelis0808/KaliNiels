@@ -10,7 +10,7 @@
     - New reusable UI piece (e.g. a modal, a tag, a tooltip)?
       Add assets/css/components/<name>.css and @import it here.
     - New page with layout that's unique to it?
-      Don't put it here: create assets/css/pages/<page>.css and
+      Don't put it here: create assets/css/<onderdeel>/<page>.css and
       link it as a SECOND <link> tag on that page only, after
       main.css.
 

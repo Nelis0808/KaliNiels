@@ -1,0 +1,446 @@
+/* =============================================================
+   PAGE: recepten-eigen.html
+   -------------------------------------------------------------
+   Laadt NA recepten.css en hergebruikt daar alle .rpt-* klassen
+   (tabs, kaarten, popup, stepper, sorteerrij). Hier staat alleen wat
+   alleen op deze pagina voorkomt: de "Nieuw recept"-knop, het formulier
+   (.rpe-*) en de foto-veld-stijlen die photo-field.js verwacht (.gf-*,
+   verder gekopieerd uit gifts.css zodat die hele stylesheet niet nodig is).
+   ============================================================= */
+
+#eigenReceptenApp {
+  padding-bottom: var(--space-8);
+}
+
+.rpe-notice {
+  margin-bottom: var(--space-5);
+}
+
+.rpe-add-row {
+  display: flex;
+  justify-content: center;
+}
+
+.rpe-hint {
+  font-size: var(--fs-sm);
+  color: var(--color-text-muted);
+  margin: 0;
+  max-width: none;
+}
+
+.rpt-status.rpe-status-error {
+  color: var(--color-danger);
+}
+
+/* Selects in de sorteerrij (soort gerecht) — zelfde look als #reptSortSelect */
+.rpt-sort-row select {
+  max-width: 100%;
+}
+
+/* Foto-fallback (emoji) staat in de kaart, dus altijd zichtbaar zonder foto */
+.rpe-card:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Meer ruimte voor de lange meta-rij in de kaart */
+.rpe-card .rpt-card-tag,
+.rpe-card .rpt-card-meta {
+  overflow-wrap: anywhere;
+}
+
+/* Stappen: bewaar regeleinden die je in het formulier typte */
+.rpe-step {
+  white-space: pre-line;
+}
+
+/* Knoppen onderaan de detail-popup: bewerken / verwijderen */
+.rpe-detail-manage {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.rpe-danger {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+.rpe-detail-manage .rpe-danger:hover,
+.rpe-detail-manage .rpe-danger:focus-visible {
+  background: var(--color-danger);
+  color: var(--color-white);
+}
+
+/* == FORMULIER == */
+.rpe-form-card {
+  /* Het formulier is smaller dan de leespopup: prettiger invullen */
+  width: min(94vw, 760px);
+}
+
+.rpe-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
+.rpe-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rpe-label {
+  font-weight: 700;
+  font-size: var(--fs-sm);
+}
+
+.rpe-req {
+  color: var(--color-danger);
+}
+
+.rpe-form input[type='text'],
+.rpe-form input[type='number'],
+.rpe-form input[type='url'],
+.rpe-form input[type='search'],
+.rpe-form select,
+.rpe-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.rpe-form select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 4px rgba(123, 104, 238, .15);
+}
+
+.rpe-form textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.rpe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.rpe-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Categorie-chips (hergebruiken .rpt-chip) */
+.rpe-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.rpe-chip[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-white);
+}
+
+.rpe-inline {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.rpe-inline input {
+  flex: 1 1 auto;
+}
+
+/* Rating: sterren */
+.rpe-stars {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.rpe-star {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  font-size: 1.6rem;
+  line-height: 1;
+  color: #C9A227;
+  transition: transform var(--transition-fast), background var(--transition-fast);
+}
+
+.rpe-star:hover,
+.rpe-star:focus-visible {
+  background: var(--color-bg);
+  transform: scale(1.12);
+}
+
+.rpe-star.is-on {
+  color: #F5B301;
+}
+
+/* Favoriet-schakelaar (hartje + tekst) */
+.rpe-fav-toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-full);
+  border: 2px solid var(--color-border);
+  background: var(--color-bg);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.rpe-fav-toggle:hover,
+.rpe-fav-toggle:focus-visible {
+  border-color: #E0243E;
+}
+
+.rpe-fav-toggle[aria-pressed='true'] {
+  border-color: #E0243E;
+  background: rgba(224, 36, 62, 0.10);
+}
+
+.rpe-fav-toggle .rpt-heart-svg {
+  width: 1.3em;
+  height: 1.3em;
+}
+
+/* Rijen: ingrediënten (hoeveelheid / eenheid / naam) en stappen */
+.rpe-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.rpe-row {
+  display: grid;
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.rpe-ing-row {
+  grid-template-columns: 96px 100px minmax(0, 1fr) auto;
+}
+
+.rpe-step-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.rpe-step-nr {
+  min-width: 1.6em;
+  padding-top: var(--space-3);
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.rpe-row-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.rpe-icon {
+  width: 36px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.rpe-icon:hover:not(:disabled),
+.rpe-icon:focus-visible {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.rpe-icon:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.rpe-icon.rpe-danger:hover:not(:disabled),
+.rpe-icon.rpe-danger:focus-visible {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--color-white);
+}
+
+.rpe-error {
+  min-height: 1.3em;
+  margin: 0;
+  max-width: none;
+  color: var(--color-danger);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+
+.rpe-form-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+/* == FOTO-VELD (photo-field.js verwacht deze .gf-* klassen; zelfde als gifts.css) == */
+.rpe-photo-field {
+  align-items: center;
+  text-align: center;
+}
+
+.gf-add-photo-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--color-text-muted);
+  font-weight: 600;
+  position: relative;
+}
+
+.gf-add-photo-filename {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gf-add-photo-label:focus-within .gf-add-photo-filename {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 4px rgba(123, 104, 238, .15);
+}
+
+.gf-add-photo-label input[type='file'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.rpe-form.gf-dropzone-active {
+  outline: 2px dashed var(--color-primary);
+  outline-offset: 6px;
+  border-radius: var(--radius);
+}
+
+.gf-dropzone-hint {
+  margin: 0;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--color-text-muted);
+  max-width: none;
+}
+
+.gf-photo-preview {
+  position: relative;
+  align-self: center;
+  width: 140px;
+  height: 105px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  overflow: hidden;
+}
+
+.gf-photo-preview-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gf-photo-clear {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* == SMAL SCHERM == */
+@media (max-width: 760px) {
+  .rpe-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Ingrediënt: hoeveelheid + eenheid op één regel, naam eronder over de volle breedte */
+  .rpe-ing-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .rpe-ing-row .rpe-n {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+  .rpe-ing-row .rpe-row-buttons {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    flex-direction: column;
+    align-self: stretch;
+  }
+  .rpe-ing-row .rpe-row-buttons .rpe-icon {
+    height: 100%;
+    min-height: 32px;
+  }
+}
+
+@media (max-width: 480px) {
+  .rpe-grid,
+  .rpe-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .rpe-inline {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rpe-star,
+  .rpe-fav-toggle {
+    transition: none;
+  }
+}

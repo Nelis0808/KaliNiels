@@ -2,9 +2,9 @@
 // =================================================================
 // GROW THE SPIDERETTE SEED POOL
 // -----------------------------------------------------------------
-// The game (assets/js/modules/spiderette.js) ships with a bundled
+// The game (assets/js/spiderette/spiderette.js) ships with a bundled
 // list of pre-verified, guaranteed-solvable deal seeds at
-// assets/data/spiderette-seeds.json, so a new game loads instantly
+// assets/data/spiderette/spiderette-seeds.json, so a new game loads instantly
 // with zero solving in the browser. Each session shuffles that list
 // and works through it without repeats before it needs to fall back
 // to solving a fresh seed live (see generateSolvableDeal() in
@@ -39,7 +39,7 @@ import {
   applyMove,
   sweepAll,
   dealWave,
-} from '../assets/js/modules/spiderette-solver.js';
+} from '../assets/js/spiderette/spiderette-solver.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SEEDS_PATH = join(__dirname, '..', 'assets', 'data', 'spiderette-seeds.json');

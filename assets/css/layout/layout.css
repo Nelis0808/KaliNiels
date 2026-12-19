@@ -1,7 +1,7 @@
 /*  =============================================================
     LAYOUT
     Generic, reusable layout primitives. Page-specific layout
-    tweaks belong in assets/css/pages/<page>.css, not here.
+    tweaks belong in assets/css/<onderdeel>/<page>.css, not here.
     ============================================================= */
 /* Contains maximum width and horizontal centering for the page content. */
 .container {

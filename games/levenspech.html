@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<!--
+  LEVENSPECH PAGE
+  Een eigen levensbordspel voor 1 t/m 4 spelers op één apparaat, losjes geïnspireerd
+  op het idee van "Levensweg". Alles wat het spel doet staat in
+  assets/js/levenspech/ (regels: engine.js + flow.js, inhoud: config/*.js,
+  scherm: ui.js e.d.), alle opmaak in assets/css/levenspech/levenspech.css.
+  Dit bestand bevat alleen het skelet dat de code vult: startscherm, spelscherm
+  (bord + rad + panelen), eindscherm, popups en het beheerpaneel.
+
+  Lives in the games/ subfolder, same relative-path rules as the other game pages.
+-->
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Levenspech: een eigen levensbordspel voor 1 tot 4 spelers.">
+  <meta name="theme-color" content="#F5F5F5">
+
+  <title>Levenspech</title>
+
+  <link rel="icon" href="../assets/icons/favicon.svg" type="image/svg+xml">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="../assets/css/main.css">
+  <link rel="stylesheet" href="../assets/css/games/games.css">
+  <link rel="stylesheet" href="../assets/css/levenspech/levenspech.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Ga naar inhoud</a>
+
+  <noscript>
+    <p style="text-align:center; padding:1rem; background:#FFD700;">
+      Deze pagina heeft JavaScript nodig om te kunnen spelen.
+    </p>
+  </noscript>
+
+  <div data-include="header"></div>
+
+  <main id="main">
+    <section id="hero" class="hero lp-hero">
+      <div class="container">
+        <h1>🎡 Levenspech</h1>
+        <p>Studeren, werken, trouwen, kinderen en een huis. En dan maar hopen dat het geen pech wordt.</p>
+      </div>
+    </section>
+
+    <section class="container lp-container" id="lpApp">
+      <a href="../games-hub.html" class="btn btn-outline ttt-back">&larr; Terug naar Games</a>
+
+      <!-- == STARTSCHERM (gevuld door setup.js) == -->
+      <div id="lpSetup" class="lp-setup"></div>
+
+      <!-- == SPELSCHERM == -->
+      <div id="lpGame" class="lp-game hidden">
+        <div id="lpTop" class="lp-top"></div>
+
+        <!-- Indeling: werkbalk over de volle breedte; bord links en rad rechts (even hoog); daaronder de speler aan de beurt
+             over de volle breedte; daaronder links alle spelers en rechts "Wat er gebeurde". -->
+        <div class="lp-layout">
+          <div class="lp-board-tools" role="toolbar" aria-label="Bordweergave">
+            <span class="lp-tools-label">Zoom</span>
+            <button type="button" class="lp-chip" data-act="zoom" data-z="1" aria-pressed="false">Hele bord</button>
+            <button type="button" class="lp-chip" data-act="zoom" data-z="1.6" aria-pressed="true">Groot</button>
+            <button type="button" class="lp-chip" data-act="zoom" data-z="2.4" aria-pressed="false">Extra groot</button>
+            <button type="button" class="lp-chip" data-act="fullscreen" aria-pressed="false" title="Speel schermvullend (Esc om te sluiten)">⛶ Volledig scherm</button>
+            <button type="button" class="lp-chip" data-act="follow" aria-pressed="true" title="Het bord schuift mee met de speler die aan de beurt is. Slepen verschuift het bord zelf.">🎯 Meebewegen</button>
+          </div>
+
+          <div id="lpBoard" class="lp-board-scroll"></div>
+
+          <section class="lp-wheel-card" aria-label="Het rad">
+            <p id="lpBanner" class="lp-banner" aria-live="polite"></p>
+            <div id="lpWheel" class="lp-wheel" role="button" tabindex="-1" aria-label="Draairad. Sleep in een cirkel en laat los, of druk op Enter om te draaien." aria-disabled="true"></div>
+            <p id="lpWheelHint" class="lp-wheel-hint" aria-live="polite"></p>
+            <button type="button" id="lpSpinBtn" class="btn btn-primary lp-spin-btn" disabled>🎲 Draai het rad</button>
+          </section>
+
+          <section id="lpMe" class="lp-me" aria-label="Speler aan de beurt"></section>
+
+          <div class="lp-bottom">
+            <section id="lpPlayers" class="lp-players" aria-label="Alle spelers"></section>
+            <section id="lpLog" class="lp-log" aria-label="Wat er gebeurde"></section>
+          </div>
+        </div>
+      </div>
+
+      <!-- == EINDSCHERM == -->
+      <div id="lpResults" class="lp-results hidden"></div>
+
+      <ul id="lpLegendList" class="hidden" aria-hidden="true"></ul>
+
+      <!-- Popups -->
+      <div id="lpModal" class="lp-modal hidden"><div id="lpModalBody" class="lp-modal-dialog" role="dialog" aria-modal="true"></div></div>
+      <div id="lpToast" class="lp-toast" role="status" aria-live="polite"></div>
+      <canvas id="lpConfetti" class="lp-confetti hidden" aria-hidden="true"></canvas>
+    </section>
+  </main>
+
+  <!-- <div data-include="chrome-end"></div> Commented out, same reason as connect4.html -->
+
+  <script src="../assets/js/main-watchdog.js"></script>
+  <script type="module" src="../assets/js/main.js"></script>
+</body>
+</html>

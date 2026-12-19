@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<!--
+  RECEPTEN-EIGEN PAGE
+  Je eigen recepten: je voegt ze zelf toe (naam, beschrijving, categorieën,
+  bereidingsduur, kcal, soort gerecht, rating, favoriet, ingrediënten,
+  bereidingswijze, aantal personen en een foto), en kunt ze daarna bekijken,
+  schalen naar een ander aantal personen en op een boodschappenlijstje zetten.
+  Zelfde opzet en opmaak als de AH- en Website-receptenpagina's
+  (recepten.css); wat alleen hier voorkomt staat in recepten-eigen.css.
+
+  De foto staat alleen op de KAART in het overzicht, niet in de popup
+  met alle info (zoals gevraagd).
+
+  Logica: assets/js/modules/recepten-eigen.js — dit bestand bevat alleen de
+  skeletmarkup (toolbar, raster, detailpopup, formulierpopup) die de module vult.
+  Opslag: Cloudflare Worker + KV (cloudflare/eigen-recepten/), en zolang die nog
+  niet is gekoppeld: localStorage in deze browser (zie config.js, ownRecipes).
+  Deze pagina gebruikt bewust een eigen root-id (#eigenReceptenApp) en eigen
+  popup-ids (rpe*): main.js start elke module op elke pagina, en "root niet
+  gevonden" is de beveiliging die ze uit elkaars vaarwater houdt.
+-->
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Je eigen recepten met foto, rating, favorieten, aantal personen en boodschappenlijstje.">
+  <meta name="theme-color" content="#F5F5F5">
+
+  <title>Recepten-Eigen</title>
+
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="assets/css/main.css">
+  <link rel="stylesheet" href="assets/css/recepten/recepten.css">
+  <link rel="stylesheet" href="assets/css/recepten/recepten-eigen.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Ga naar inhoud</a>
+
+  <noscript>
+    <p style="text-align:center; padding:1rem; background:#FFD700;">
+      Deze pagina heeft JavaScript nodig om je recepten te tonen.
+    </p>
+  </noscript>
+
+  <div data-include="header"></div>
+
+  <main id="main">
+    <section id="hero" class="hero">
+      <div class="container">
+        <h1>📖 Recepten-Eigen</h1>
+        <p>Je eigen recepten — met foto, rating, aantal personen en favorieten.</p>
+      </div>
+    </section>
+
+    <section class="container" id="eigenReceptenApp">
+      <!-- Getoond zolang config.js's ownRecipes.workerUrl nog de placeholder is -->
+      <div id="rpeLocalNotice" class="rpt-config-warning rpe-notice hidden">
+        ⚠️ Nog geen Worker gekoppeld: je recepten worden nu alleen in <strong>dit apparaat</strong> bewaard.
+        Zie <strong>ACTION-EXPANSION-PLAN.md</strong> (§2.15) om ze te delen en te synchroniseren.
+      </div>
+
+      <div class="rpt-toolbar">
+        <div class="rpe-add-row">
+          <button type="button" id="rpeAddBtn" class="btn btn-primary">➕ Nieuw recept</button>
+        </div>
+
+        <!-- Alles + Favorieten + één tab per categorie die je gebruikt (gevuld door recepten-eigen.js) -->
+        <div id="rpeTabs" class="rpt-tabs" role="tablist" aria-label="Categorie"></div>
+
+        <!-- Zoeken in naam, beschrijving, categorieën en ingrediënten -->
+        <div class="rpt-search-row">
+          <label for="rpeSearch" class="sr-only">Zoeken in je recepten</label>
+          <input type="search" id="rpeSearch" placeholder="🔎 Zoek in je recepten, bv. kip, pasta, pittig…" maxlength="80" autocomplete="off">
+        </div>
+
+        <!-- Sorteren + filters op wat nu getoond wordt. Recepten zonder kcal/tijd komen bij
+             sorteren onderaan en vallen bij het bijbehorende filter af. -->
+        <div class="rpt-sort-row">
+          <label for="rpeSort">↕️ Sorteren</label>
+          <select id="rpeSort">
+            <option value="newest">Nieuwste eerst</option>
+            <option value="rating">Hoogste rating</option>
+            <option value="kcal">Gezondst eerst (minste kcal)</option>
+            <option value="time">Snelst klaar (kortste tijd)</option>
+            <option value="title">Naam (A–Z)</option>
+          </select>
+          <label for="rpeCourseFilter" class="sr-only">Soort gerecht</label>
+          <select id="rpeCourseFilter" aria-label="Soort gerecht">
+            <option value="all">Alle gerechten</option>
+          </select>
+          <button type="button" id="rpeFilterFast" class="rpt-chip" aria-pressed="false">⚡ Max. 30 min</button>
+          <button type="button" id="rpeFilterLight" class="rpt-chip" aria-pressed="false">🥗 Max. 500 kcal</button>
+        </div>
+
+        <!-- Aantal personen: standaardwaarde voor elk recept dat je opent. Leeg = zoals in het
+             recept zelf staat. De stepper in de popup kan er per recept van afwijken. -->
+        <div class="rpt-servings-row">
+          <label for="rpeServingsDefault">🍽️ Aantal personen (standaard)</label>
+          <input type="number" id="rpeServingsDefault" min="1" max="20" step="1" placeholder="recept">
+          <span class="rpe-hint">leeg = zoals in het recept</span>
+        </div>
+      </div>
+
+      <p id="rpeStatus" class="rpt-status" role="status" aria-live="polite"></p>
+
+      <div id="rpeResults" class="rpt-results"></div>
+    </section>
+  </main>
+
+  <!-- DETAIL POPUP — "meer info". Bewust ZONDER foto (die staat op de kaart). -->
+  <div id="rpeDetailOverlay" class="rpt-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="rpeDetailTitle">
+    <div class="rpt-modal-card">
+      <button type="button" id="rpeDetailClose" class="rpt-modal-close" aria-label="Sluiten">✕</button>
+
+      <div class="rpt-modal-content">
+        <h2 id="rpeDetailTitle" class="rpt-modal-title"></h2>
+        <p id="rpeDetailDescription" class="rpt-modal-description"></p>
+
+        <!-- Meta-pills + hartje in één rij, zelfde opzet als de andere receptenpagina's -->
+        <div class="rpt-modal-meta-row">
+          <div id="rpeDetailMeta" class="rpt-modal-meta"></div>
+          <button type="button" id="rpeDetailFavorite" class="rpt-favorite-btn" aria-pressed="false" aria-label="Toevoegen aan favorieten"></button>
+        </div>
+
+        <div class="rpt-modal-servings">
+          <label for="rpeDetailServings">🍽️ Aantal personen voor dit recept</label>
+          <div class="rpt-servings-stepper">
+            <button type="button" id="rpeDetailMinus" class="btn btn-outline btn-sm" aria-label="Minder personen">−</button>
+            <input type="number" id="rpeDetailServings" min="1" max="20" step="1" value="4">
+            <button type="button" id="rpeDetailPlus" class="btn btn-outline btn-sm" aria-label="Meer personen">+</button>
+          </div>
+          <p id="rpeDetailServingsHint" class="rpt-servings-hint"></p>
+        </div>
+
+        <div class="rpt-modal-columns">
+          <section class="rpt-modal-ingredients" aria-labelledby="rpeIngredientsHeading">
+            <h3 id="rpeIngredientsHeading">Ingrediënten</h3>
+            <ul id="rpeDetailIngredients" class="rpt-ingredients-list"></ul>
+          </section>
+
+          <section class="rpt-modal-steps" aria-labelledby="rpeStepsHeading">
+            <h3 id="rpeStepsHeading">Bereidingswijze</h3>
+            <ol id="rpeDetailSteps" class="rpt-steps-list"></ol>
+          </section>
+        </div>
+
+        <div class="rpt-modal-actions">
+          <!-- Maakt een NIEUW boodschappenlijstje van dit gerecht (eerst controleren,
+               dan bevestigen) — logica in assets/js/modules/recipe-to-list.js -->
+          <button type="button" id="rpeDetailAddToList" class="btn btn-primary">🛒 Zet op boodschappenlijstje</button>
+          <a id="rpeDetailSource" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline hidden">Bekijk bron</a>
+          <div class="rpe-detail-manage">
+            <button type="button" id="rpeDetailEdit" class="btn btn-outline btn-sm">✏️ Bewerken</button>
+            <button type="button" id="rpeDetailDelete" class="btn btn-outline btn-sm rpe-danger">🗑️ Verwijderen</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FORMULIER-POPUP — nieuw recept / recept bewerken. Gevuld en uitgelezen door recepten-eigen.js. -->
+  <div id="rpeFormOverlay" class="rpt-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="rpeFormTitle">
+    <div class="rpt-modal-card rpe-form-card">
+      <button type="button" id="rpeFormClose" class="rpt-modal-close" aria-label="Sluiten">✕</button>
+      <h2 id="rpeFormTitle" class="rpt-modal-title">Nieuw recept</h2>
+
+      <form id="rpeForm" class="rpe-form" novalidate autocomplete="off">
+        <div class="rpe-field">
+          <label class="rpe-label" for="rpeFName">Naam <span class="rpe-req" aria-hidden="true">*</span></label>
+          <input type="text" id="rpeFName" maxlength="120" required placeholder="bv. Pasta pesto met kip">
+        </div>
+
+        <div class="rpe-field">
+          <label class="rpe-label" for="rpeFDescription">Beschrijving</label>
+          <textarea id="rpeFDescription" maxlength="1500" rows="3" placeholder="Een korte omschrijving of tip (optioneel)"></textarea>
+        </div>
+
+        <div class="rpe-field">
+          <span class="rpe-label" id="rpeFCategoriesLabel">Categorieën</span>
+          <div id="rpeFCategories" class="rpe-chips" role="group" aria-labelledby="rpeFCategoriesLabel"></div>
+          <div class="rpe-inline">
+            <input type="text" id="rpeFCategoryNew" maxlength="30" placeholder="Eigen categorie, bv. Zondagmiddag" aria-label="Eigen categorie toevoegen">
+            <button type="button" id="rpeFCategoryAdd" class="btn btn-outline btn-sm">➕ Toevoegen</button>
+          </div>
+        </div>
+
+        <div class="rpe-grid">
+          <div class="rpe-field">
+            <label class="rpe-label" for="rpeFCourse">Soort gerecht</label>
+            <select id="rpeFCourse"></select>
+          </div>
+          <div class="rpe-field">
+            <label class="rpe-label" for="rpeFMinutes">Bereidingsduur (min)</label>
+            <input type="number" id="rpeFMinutes" min="0" max="2880" step="1" inputmode="numeric" placeholder="bv. 30">
+          </div>
+          <div class="rpe-field">
+            <label class="rpe-label" for="rpeFKcal">kcal (per persoon)</label>
+            <input type="number" id="rpeFKcal" min="0" max="5000" step="1" inputmode="numeric" placeholder="bv. 550">
+          </div>
+          <div class="rpe-field">
+            <label class="rpe-label" for="rpeFServings">Aantal personen</label>
+            <input type="number" id="rpeFServings" min="1" max="20" step="1" inputmode="numeric" value="4">
+          </div>
+        </div>
+
+        <div class="rpe-grid rpe-grid-2">
+          <div class="rpe-field">
+            <span class="rpe-label" id="rpeFRatingLabel">Rating</span>
+            <div id="rpeFRating" class="rpe-stars" role="radiogroup" aria-labelledby="rpeFRatingLabel"></div>
+            <span id="rpeFRatingText" class="rpe-hint">Nog geen rating</span>
+          </div>
+          <div class="rpe-field">
+            <span class="rpe-label">Favoriet</span>
+            <button type="button" id="rpeFFavorite" class="rpe-fav-toggle" aria-pressed="false"></button>
+          </div>
+        </div>
+
+        <div class="rpe-field">
+          <span class="rpe-label" id="rpeFIngredientsLabel">Ingrediënten</span>
+          <p class="rpe-hint">Vul een hoeveelheid in (bv. 200, 1,5 of 1/2) om het recept te kunnen schalen naar een ander aantal personen. Zonder hoeveelheid (bv. “snufje zout”) blijft de regel altijd gelijk.</p>
+          <div id="rpeFIngredients" class="rpe-rows" aria-labelledby="rpeFIngredientsLabel"></div>
+          <div><button type="button" id="rpeFIngredientAdd" class="btn btn-outline btn-sm">➕ Ingrediënt toevoegen</button></div>
+          <datalist id="rpeUnits"></datalist>
+        </div>
+
+        <div class="rpe-field">
+          <span class="rpe-label" id="rpeFStepsLabel">Bereidingswijze</span>
+          <div id="rpeFSteps" class="rpe-rows" aria-labelledby="rpeFStepsLabel"></div>
+          <div><button type="button" id="rpeFStepAdd" class="btn btn-outline btn-sm">➕ Stap toevoegen</button></div>
+        </div>
+
+        <div class="rpe-field">
+          <label class="rpe-label" for="rpeFSource">Link naar de bron (optioneel)</label>
+          <input type="url" id="rpeFSource" maxlength="2000" placeholder="https://…">
+        </div>
+
+        <!-- Foto: alleen voor op de kaart in het overzicht. Zelfde gedrag als bij Kleding/Snack Ratings
+             (photo-field.js): kiezen, slepen of plakken met Ctrl+V. -->
+        <div class="rpe-field rpe-photo-field" id="rpeFPhotoBox">
+          <span class="rpe-label">Foto (optioneel, komt op de kaart in het overzicht)</span>
+          <label class="gf-add-photo-label">
+            📷 Foto kiezen
+            <span class="gf-add-photo-filename" data-default-text="Kies bestand" aria-hidden="true">Kies bestand</span>
+            <input type="file" id="rpeFPhoto" accept="image/jpeg,image/png,image/webp,image/gif" aria-label="Foto: bestand kiezen">
+          </label>
+          <p class="gf-dropzone-hint">…of sleep een foto hierheen (ook van een andere website) of plak hem met Ctrl+V.</p>
+          <div class="gf-photo-preview hidden">
+            <img class="gf-photo-preview-img" alt="Voorbeeld van de foto" referrerpolicy="no-referrer">
+            <button type="button" class="gf-photo-clear" aria-label="Foto verwijderen">✕</button>
+          </div>
+        </div>
+
+        <p id="rpeFormError" class="rpe-error" role="alert" aria-live="assertive"></p>
+
+        <div class="rpe-form-buttons">
+          <button type="submit" id="rpeFSave" class="btn btn-primary">Opslaan</button>
+          <button type="button" id="rpeFCancel" class="btn btn-outline">Annuleren</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div data-include="chrome-end"></div>
+
+  <script src="assets/js/main-watchdog.js"></script>
+  <script type="module" src="assets/js/main.js"></script>
+</body>
+</html>

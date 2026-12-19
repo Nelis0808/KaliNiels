@@ -12,7 +12,7 @@
 // crashing a totally unrelated feature on another page.
 //
 // EXTENDING: adding a new interactive feature almost always means:
-//   1. Create assets/js/modules/your-feature.js exporting an
+//   1. Create assets/js/<onderdeel>/your-feature.js (shared helpers stay in assets/js/modules/) exporting an
 //      initYourFeature() function that bails out early if its
 //      elements aren't on the page.
 //   2. Import it below and call it inside DOMContentLoaded.
@@ -33,40 +33,43 @@ import { initRevealOnScroll } from './modules/reveal.js';
 import { initCounters } from './modules/counters.js';
 import { initTypewriter } from './modules/typewriter.js';
 import { initFooterYear } from './modules/footer-year.js';
-import { initDaysCounter } from './modules/days-counter.js';
-import { initHomeCards } from './modules/home-cards.js';
-import { initDatePicker } from './modules/date-picker.js';
-import { initTournament } from './modules/tournament.js';
-import { initTicketmaster } from './modules/ticketmaster.js';
-import { initPhotoGallery } from './modules/photo-gallery.js';
-import { initLijstje } from './modules/lijstje.js';
-import { initTodo } from './modules/todo.js';
-import { initSnackRating } from './modules/snack-rating.js';
-import { initClothing } from './modules/clothing.js';
-import { initGifts } from './modules/gifts.js';
-import { initDealtjes } from './modules/dealtjes.js';
-import { initRecepten } from './modules/recepten.js';
-import { initAhRecepten } from './modules/ah-recepten.js';
-import { initCollections } from './modules/collections.js';
-import { initReizen } from './modules/reizen.js';
-import { initReizenLand } from './modules/reizen-land.js';
+import { initDaysCounter } from './home/days-counter.js';
+import { initHomeCards } from './home/home-cards.js';
+import { initDatePicker } from './date/date-picker.js';
+import { initTournament } from './tournament/tournament.js';
+import { initTicketmaster } from './ticketmaster/ticketmaster.js';
+import { initPhotoGallery } from './photos/photo-gallery.js';
+import { initLijstje } from './lijstjes/lijstje.js';
+import { initTodo } from './lijstjes/todo.js';
+import { initSnackRating } from './lijstjes/snack-rating.js';
+import { initClothing } from './lijstjes/clothing.js';
+import { initGifts } from './lijstjes/gifts.js';
+import { initDealtjes } from './lijstjes/dealtjes.js';
+import { initProducten } from './lijstjes/producten.js';
+import { initRecepten } from './recepten/recepten.js';
+import { initAhRecepten } from './recepten/ah-recepten.js';
+import { initEigenRecepten } from './recepten/recepten-eigen.js';
+import { initCollections } from './collections/collections.js';
+import { initReizen } from './reizen/reizen.js';
+import { initReizenLand } from './reizen/reizen-land.js';
 import { initPageGate } from './modules/page-gate.js';
-import { initGamesHub } from './modules/games-hub.js';
-import { initTicTacToe } from './modules/tictactoe.js';
-import { initConnect4 } from './modules/connect4.js';
-import { initWordle } from './modules/wordle.js';
-import { initHangman } from './modules/hangman.js';
-import { initHangmanCustom } from './modules/hangman-custom.js';
-import { initBlackjack } from './modules/blackjack.js';
-import { initSpiderette } from './modules/spiderette.js';
-import { initSnake } from './modules/snake.js';
-import { initWallz } from './modules/wallz.js';
-import { initQwixx } from './modules/qwixx.js';
-import { initStudyTimer } from './modules/study-timer.js';
-import { initStudyTimerBadge } from './modules/study-timer-badge.js';
+import { initGamesHub } from './games/games-hub.js';
+import { initTicTacToe } from './tictactoe/tictactoe.js';
+import { initConnect4 } from './connect4/connect4.js';
+import { initWordle } from './wordle/wordle.js';
+import { initHangman } from './hangman/hangman.js';
+import { initHangmanCustom } from './hangman/hangman-custom.js';
+import { initBlackjack } from './blackjack/blackjack.js';
+import { initSpiderette } from './spiderette/spiderette.js';
+import { initSnake } from './snake/snake.js';
+import { initWallz } from './wallz/wallz.js';
+import { initQwixx } from './qwixx/qwixx.js';
+import { initLevenspech } from './levenspech/index.js';
+import { initStudyTimer } from './timer/study-timer.js';
+import { initStudyTimerBadge } from './timer/study-timer-badge.js';
 import { initNoAutofill } from './modules/no-autofill.js';
-import { initValentine } from './modules/valentine.js';
-import { initDevPage } from './modules/dev.js';
+import { initValentine } from './valentine/valentine.js';
+import { initDevPage } from './dev/dev.js';
 
 // Tells the plain <script> watchdog in every page's HTML (right
 // before this script's own <script type="module"> tag) that this
@@ -154,8 +157,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   safeInit('initClothing', initClothing);           // clothing.html
   safeInit('initGifts', initGifts);                 // gifts.html
   safeInit('initDealtjes', initDealtjes);           // dealtjes.html
-  safeInit('initRecepten', initRecepten);           // recepten.html
+  safeInit('initProducten', initProducten);         // producten.html
+  safeInit('initRecepten', initRecepten);           // recepten-website.html
   safeInit('initAhRecepten', initAhRecepten);        // ah-recepten.html
+  safeInit('initEigenRecepten', initEigenRecepten);  // recepten-eigen.html
   safeInit('initCollections', initCollections);     // collections.html
   safeInit('initPageGate', initPageGate);           // reizen.html + reizen/land.html + collections.html — hides the whole page until logged in
   safeInit('initReizen', initReizen);               // reizen.html
@@ -171,6 +176,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   safeInit('initSnake', initSnake);                 // games/snake.html
   safeInit('initWallz', initWallz);
   safeInit('initQwixx', initQwixx);                 // games/qwixx.html
+  safeInit('initLevenspech', initLevenspech);       // games/levenspech.html
   safeInit('initStudyTimer', initStudyTimer);                 // games/wallz.html
   safeInit('initValentine', initValentine);         // valentine.html
   safeInit('initDevPage', initDevPage);              // dev.html (hidden admin/testing tools)

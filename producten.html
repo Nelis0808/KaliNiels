@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<!--
+  PRODUCTEN PAGE
+  Producten, gegroepeerd in zelf te maken categorieën (bv. Keuken -> Airfryer,
+  Koffiemachine). Per product: naam, afbeelding (optioneel), beschrijving,
+  link en extra informatie. Geen weekdagen of datums (dat is Dealtjes): de
+  indeling is volledig vrij. Logica staat in assets/js/modules/producten.js —
+  dit bestand bevat alleen de skeletmarkup (toolbar, lijst, popup) die de
+  module vult. Opmaak: dezelfde als Dealtjes (dealtjes.css/gifts.css worden
+  hergebruikt) plus producten.css voor wat alleen hier voorkomt.
+  Opslag: Cloudflare Worker + KV (cloudflare/producten/), en zolang die nog
+  niet is gekoppeld: localStorage in deze browser.
+-->
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Producten per categorie, met afbeelding, beschrijving en link.">
+  <meta name="theme-color" content="#F5F5F5">
+
+  <title>Producten</title>
+
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="assets/css/main.css">
+  <link rel="stylesheet" href="assets/css/lijstjes/gifts.css">
+  <link rel="stylesheet" href="assets/css/lijstjes/dealtjes.css">
+  <link rel="stylesheet" href="assets/css/lijstjes/producten.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Ga naar inhoud</a>
+
+  <noscript>
+    <p style="text-align:center; padding:1rem; background:#FFD700;">
+      Deze pagina heeft JavaScript nodig om te werken.
+    </p>
+  </noscript>
+
+  <div data-include="header"></div>
+
+  <main id="main">
+    <section id="hero" class="hero">
+      <div class="container">
+        <h1>🛍️ Producten</h1>
+        <p>Al onze producten per categorie, met afbeelding, beschrijving en link.</p>
+      </div>
+    </section>
+
+    <section class="container" id="productenApp">
+      <!-- Getoond zolang config.js's producten.workerUrl nog de placeholder is -->
+      <div id="prLocalNotice" class="gf-config-warning hidden">
+        ⚠️ Nog geen Worker gekoppeld: alles wordt nu alleen in <strong>dit apparaat</strong> bewaard.
+        Zie <strong>ACTION-EXPANSION-PLAN.md</strong> (§2.13) om het te delen en te synchroniseren.
+      </div>
+
+      <p id="prStatus" class="dl-status hidden" aria-live="polite"></p>
+
+      <div class="dl-toolbar">
+        <button type="button" id="prAddCategory" class="btn btn-primary">➕ Nieuwe categorie</button>
+        <button type="button" id="prAddProduct" class="btn btn-outline">🛍️ Nieuw product</button>
+        <label class="pr-search">
+          <span class="sr-only">Zoeken in producten</span>
+          <input type="search" id="prSearch" placeholder="🔎 Zoeken…" maxlength="80" autocomplete="off">
+        </label>
+        <!-- Weergave: elke categorie apart, of alles samen in één raster -->
+        <div class="dl-view-toggle" role="group" aria-label="Weergave">
+          <button type="button" id="prViewCategories" class="btn btn-outline" aria-pressed="true">📂 Per categorie</button>
+          <button type="button" id="prViewAll" class="btn btn-outline" aria-pressed="false">🧱 Alles samen</button>
+        </div>
+      </div>
+
+      <!-- Categorie-keuze: filter op één categorie (gevuld door producten.js) -->
+      <div id="prChips" class="dl-day-filter pr-chips hidden" role="tablist" aria-label="Categorie kiezen"></div>
+
+      <div id="prCategories" class="dl-categories"></div>
+      <div id="prEmpty" class="empty-state hidden">Nog geen categorieën. Maak er een aan, bijvoorbeeld “Keuken”.</div>
+    </section>
+  </main>
+
+  <!-- POPUP — gevuld door producten.js (categorie aanmaken/aanpassen, product toevoegen/aanpassen/verplaatsen) -->
+  <div id="prModalOverlay" class="dl-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="prModalTitle">
+    <div class="dl-modal-card">
+      <button type="button" id="prModalClose" class="dl-modal-close" aria-label="Sluiten">✕</button>
+      <h2 id="prModalTitle" class="dl-modal-title"></h2>
+      <div id="prModalBody"></div>
+    </div>
+  </div>
+
+  <div data-include="chrome-end"></div>
+
+  <script src="assets/js/main-watchdog.js"></script>
+  <script type="module" src="assets/js/main.js"></script>
+</body>
+</html>

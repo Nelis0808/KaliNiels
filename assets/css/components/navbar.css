@@ -116,7 +116,7 @@
 }
 
 /* Live study-timer clock in the header on every page (see
-   assets/js/modules/study-timer-badge.js). ONE element, always directly left
+   assets/js/timer/study-timer-badge.js). ONE element, always directly left
    of the profile button inside .nav-actions. It only exists in the layout while
    a timer is running and not hidden (.is-idle = display:none), and it lives in
    the right-hand grid column, so it can never push the centred links around. */

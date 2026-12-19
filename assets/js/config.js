@@ -63,6 +63,24 @@ export const siteConfig = {
     { label: 'Studie Timer' , href: 'timer.html' },
   ],
 
+  // Groepen in het "Meer"-menu: één hoofdonderdeel met een uitklapmenu
+  // (flyout) eronder, in plaats van losse regels. De pagina's uit `items`
+  // verschijnen dan NIET ook nog los in "Meer" (zie nav-dropdown.js); op de
+  // startpagina blijven ze wel gewoon als kaartje in `pages` staan.
+  //   - title: naam van het hoofdonderdeel; staat op alfabetische plek tussen de andere
+  //   - items: { label, href, emoji? } per optie, in de getoonde volgorde
+  navGroups: [
+    {
+      id: 'recepten',
+      title: 'Recepten',
+      items: [
+        { label: 'Eigen',   href: 'recepten-eigen.html',   emoji: '📖' },
+        { label: 'AH',      href: 'ah-recepten.html',      emoji: '🛒' },
+        { label: 'Elders',  href: 'recepten-website.html', emoji: '📕' },
+      ],
+    },
+  ],
+
   // The clickable "hub" cards on the home page. This is the main
   // thing you'll edit as you ship new features:
   //   - status: "available"   -> renders as a clickable link
@@ -141,14 +159,21 @@ export const siteConfig = {
       status: 'available',
     },
     {
-      title: 'Recepten',
+      title: 'Recepten-Eigen',
+      description: 'Je eigen recepten, met foto, rating en schalen.',
+      href: 'recepten-eigen.html',
+      emoji: '📖',
+      status: 'available',
+    },
+    {
+      title: 'Recepten-Elders',
       description: 'Recepten op soort gerecht, met favorieten.',
-      href: 'recepten.html',
+      href: 'recepten-website.html',
       emoji: '🍳',
       status: 'available',
     },
     {
-      title: 'AH-Recepten',
+      title: 'Recepten-AH',
       description: 'Allerhande recepten van Albert Heijn, met favorieten.',
       href: 'ah-recepten.html',
       emoji: '🛒',
@@ -159,6 +184,13 @@ export const siteConfig = {
       description: 'Kortingen en acties per categorie, met dagen.',
       href: 'dealtjes.html',
       emoji: '🏷️',
+      status: 'available',
+    },
+    {
+      title: 'Producten',
+      description: 'Producten per categorie, met afbeelding en link.',
+      href: 'producten.html',
+      emoji: '🛍️',
       status: 'available',
     },
     {
@@ -189,30 +221,6 @@ export const siteConfig = {
       emoji: '❣️',
       status: 'coming-soon',
     },
-    {
-      title: 'Bucket List',
-      description: 'Dingen die we (samen) willen doen.',
-      emoji: '📝',
-      status: 'coming-soon',
-    },
-    {
-      title: 'Herinneringen',
-      description: 'Een tijdlijn van speciale momenten.',
-      emoji: '📅',
-      status: 'coming-soon',
-    },
-    {
-      title: 'Speellijst',
-      description: 'Onze muziek, samen gemaakt.',
-      emoji: '🎵',
-      status: 'coming-soon',
-    },
-    {
-      title: 'Verrassingen',
-      description: 'Nog geheim...',
-      emoji: '✨',
-      status: 'coming-soon',
-    },
   ],
 
   // Extra rows shown (disabled, with a "Binnenkort" badge) in the
@@ -227,7 +235,7 @@ export const siteConfig = {
     // { label: 'Lettergrootte', emoji: '🔠' },
   ],
 
-  // Config for the Ticketmaster page (assets/js/modules/ticketmaster.js).
+  // Config for the Ticketmaster page (assets/js/ticketmaster/ticketmaster.js).
   // See ACTION-EXPANSION-PLAN.md for setup.
   ticketmaster: {
     workerUrl: 'https://ticketmaster-proxy.niels-luijten7.workers.dev',
@@ -239,8 +247,8 @@ export const siteConfig = {
     favoriteArtistsWorkerUrl: 'https://favorite-artists.niels-luijten7.workers.dev',
   },
 
-  // Config for the private photo gallery (assets/js/modules/photo-gallery.js)
-  // AND for the "Onze Reizen" country view (assets/js/modules/reizen-land.js),
+  // Config for the private photo gallery (assets/js/photos/photo-gallery.js)
+  // AND for the "Onze Reizen" country view (assets/js/reizen/reizen-land.js),
   // which reuses this exact same Worker's public /travel endpoint plus
   // the logged-in session for showing real thumbnails per city.
   // See cloudflare/gallery/ + ACTION-EXPANSION-PLAN.md for setup.
@@ -252,13 +260,13 @@ export const siteConfig = {
     },
   },
 
-  // Config for the synced shopping list (assets/js/modules/lijstje.js).
+  // Config for the synced shopping list (assets/js/lijstjes/lijstje.js).
   // See cloudflare/lijstje/ for setup.
   shoppingList: {
     workerUrl: 'https://lijstje.niels-luijten7.workers.dev',
   },
 
-  // Config for the gift ideas lists (assets/js/modules/gifts.js).
+  // Config for the gift ideas lists (assets/js/lijstjes/gifts.js).
   // See cloudflare/gifts/ for setup. No login (same as shoppingList
   // above) — 'a' = Niels (right column), 'b' = Kalina (left column).
   gifts: {
@@ -269,7 +277,7 @@ export const siteConfig = {
     },
   },
 
-  // Config for the Recepten page (assets/js/modules/recepten.js).
+  // Config for the Recepten page (assets/js/recepten/recepten.js).
   // See cloudflare/recepten/ + ACTION-EXPANSION-PLAN.md for setup. No
   // login — same reasoning as shoppingList/gifts/todo above; the
   // shared "favorites" list lives on this same Worker.
@@ -423,12 +431,31 @@ export const siteConfig = {
     ],
   },
 
-  // Config for the AH-Recepten page (assets/js/modules/ah-recepten.js).
+  // Config for the Recepten-Eigen page (assets/js/recepten/recepten-eigen.js):
+  // je eigen recepten, die je op de pagina zelf toevoegt (naam, foto,
+  // ingrediënten, bereidingswijze, ...). Niets hiervoor staat in deze config.
+  //
+  // Opslag: één Worker + KV-namespace (zie cloudflare/eigen-recepten/ en
+  // ACTION-EXPANSION-PLAN.md §2.15), net als Producten. Bevat workerUrl
+  // hieronder 'YOUR-SUBDOMAIN', dan slaat de pagina alles alleen op in dit
+  // ene apparaat/browser (localStorage) en toont een melding. Na het
+  // deployen van de Worker 'eigen-recepten' vervang je 'YOUR-SUBDOMAIN'
+  // door je eigen workers.dev-subdomein (bij jou: niels-luijten7).
+  //
+  // `categories` is optioneel: de snelkeuze-categorieën in het formulier.
+  // Laat je het weg, dan worden de categorieën van `recipes` hierboven
+  // gebruikt. Je kunt in het formulier altijd ook eigen categorieën typen.
+  ownRecipes: {
+    workerUrl: 'https://eigen-recepten.niels-luijten7.workers.dev',
+    // categories: [ { label: 'Pasta', emoji: '🍝' }, ... ],
+  },
+
+  // Config for the AH-Recepten page (assets/js/recepten/ah-recepten.js).
   // See cloudflare/ah-recepten/ + ACTION-EXPANSION-PLAN.md for setup.
   // No login — same reasoning as shoppingList/gifts/todo above; the
   // shared "favorites" list lives on this same Worker. This is the
   // ORIGINAL Albert Heijn / Allerhande version — see `recipes` above
-  // for the separate TheMealDB-backed page (recepten.html) that
+  // for the separate TheMealDB-backed page (recepten-website.html) that
   // exists alongside it.
   //
   // `categories` is the curated menu of "soort gerecht" tabs shown on
@@ -590,7 +617,7 @@ export const siteConfig = {
   // Central config for the whole "earn collectibles, unlock a real
   // gift" system. See assets/js/modules/collectibles.js for the
   // persistence/reward-math this config drives, collections.html +
-  // assets/js/modules/collections.js for the page that displays it,
+  // assets/js/collections/collections.js for the page that displays it,
   // and study-timer.js's showTreeCompleted() for where a Tree
   // collectible actually gets earned (one per fully-grown tree).
   //
@@ -698,7 +725,7 @@ export const siteConfig = {
     ],
   },
 
-  // Config for the TODO list (assets/js/modules/todo.js).
+  // Config for the TODO list (assets/js/lijstjes/todo.js).
   // See cloudflare/todo/ for setup. Same no-login reasoning and
   // the same 'a' = Niels (right column) / 'b' = Kalina (left column)
   // convention as `gifts` above.
@@ -710,7 +737,7 @@ export const siteConfig = {
     },
   },
 
-  // Config for the snack ratings list (assets/js/modules/snack-rating.js).
+  // Config for the snack ratings list (assets/js/lijstjes/snack-rating.js).
   // See cloudflare/rating/ for setup. Same conventions as `todo` above.
   snackRatings: {
     workerUrl: 'https://snack-ratings.niels-luijten7.workers.dev',
@@ -720,7 +747,7 @@ export const siteConfig = {
     },
   },
 
-  // Config for the clothing ratings list (assets/js/modules/clothing.js).
+  // Config for the clothing ratings list (assets/js/lijstjes/clothing.js).
   // Same pattern/setup as `snackRatings` above, just its own Worker +
   // KV namespace — see cloudflare/clothing/.
   clothing: {
@@ -731,7 +758,7 @@ export const siteConfig = {
     },
   },
 
-  // Config for the Dealtjes page (assets/js/modules/dealtjes.js).
+  // Config for the Dealtjes page (assets/js/lijstjes/dealtjes.js).
   // Opslag: één Worker + KV-namespace (zie cloudflare/dealtjes/ en
   // ACTION-EXPANSION-PLAN.md §2.11). De Worker moet 'dealtjes' heten
   // (wrangler.toml) om op deze URL te staan. Bevat workerUrl hieronder
@@ -796,9 +823,22 @@ export const siteConfig = {
     ],
   },
 
+  // Config for the Producten page (assets/js/lijstjes/producten.js).
+  // Producten staan in zelf te maken categorieën (geen weekdagen of datums
+  // zoals bij Dealtjes). Categorieën en producten maak je op de pagina zelf,
+  // hier hoeft dus niets voor te worden aangepast.
+  // Opslag: één Worker + KV-namespace (zie cloudflare/producten/ en
+  // ACTION-EXPANSION-PLAN.md §2.13). Bevat workerUrl hieronder
+  // 'YOUR-SUBDOMAIN', dan slaat de pagina alles alleen op in dit ene
+  // apparaat/browser (localStorage). Na het deployen van de Worker 'producten'
+  // vervang je 'YOUR-SUBDOMAIN' door je eigen workers.dev-subdomein.
+  producten: {
+    workerUrl: 'https://producten.niels-luijten7.workers.dev',
+  },
+
   // Config for the shared chip balance used by BlackJack
-  // (assets/js/modules/blackjack.js) and Spiderette
-  // (assets/js/modules/spiderette.js). See cloudflare/chips/ +
+  // (assets/js/blackjack/blackjack.js) and Spiderette
+  // (assets/js/spiderette/spiderette.js). See cloudflare/chips/ +
   // ACTION-EXPANSION-PLAN.md for setup. Login itself happens once,
   // site-wide, via the header's "👤 Profiel" dropdown
   // (assets/js/modules/auth.js) — this Worker only needs to recognise
@@ -822,14 +862,14 @@ export const siteConfig = {
     workerUrl: 'https://blackjack.niels-luijten7.workers.dev',
   },
 
-  // Spiderette's shared chip balance (assets/js/modules/spiderette.js)
+  // Spiderette's shared chip balance (assets/js/spiderette/spiderette.js)
   // + "special" card art config. Reuses the exact same Worker as
   // `blackjack` above by design — see the note there.
   spiderette: {
     workerUrl: 'https://blackjack.niels-luijten7.workers.dev',
   },
 
-  // Config for the dev page (dev.html/assets/js/modules/dev.js) — a
+  // Config for the dev page (dev.html/assets/js/dev/dev.js) — a
   // hidden admin/testing page (not linked in nav, not in `pages`
   // below, not in the sitemap; reachable only by typing the URL) for
   // quickly tweaking chips, collectibles progress, and reward state

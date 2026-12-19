@@ -585,7 +585,7 @@ Worker — do these in order:
    with no custom domain? Nothing to do — already covered (§1.3). Using
    a custom domain? Add it to `ALLOWED_ORIGINS` near the top of
    `recepten_worker.js`, then Deploy again.
-8. **Test it end to end.** Open `recepten.html` → click a category tab
+8. **Test it end to end.** Open `recepten-website.html` → click a category tab
    (e.g. Pasta) → recipe cards with pictures should appear within a
    few seconds. Click a card → ingredients + bereidingswijze should
    load, and changing "aantal personen" should rescale every amount
@@ -714,6 +714,79 @@ the main defense against tripping AH's rate limiting/bot detection
 further: don't lower `CACHE_TTL_MS` without a good reason.
 
 ---
+
+### 2.13 `cloudflare/producten/` — Producten
+
+**File:** `cloudflare/producten/producten_worker.js` (+ `wrangler.toml`)
+**Config field:** `producten.workerUrl` in `config.js`.
+
+- **Bindings:** `PRODUCTEN_KV` (new KV namespace). No secrets, no login.
+- Same "read it all, write it all back" pattern as Dealtjes. Product images are
+  downscaled client-side and stored as data URLs in the document.
+- Routes: `GET /producten[?since=]`, `PUT /producten`.
+- Until `workerUrl` is replaced (it still contains `YOUR-SUBDOMAIN`) the page works
+  in a local-only mode (localStorage, this browser only) and shows a notice.
+- Categories and products are made on the page itself; nothing in `config.js` needs
+  editing to add them.
+
+**Deploy:** create the KV namespace (`npx wrangler kv namespace create PRODUCTEN_KV`),
+put its id in `wrangler.toml`, `npx wrangler deploy`, then put
+`https://producten.<your-subdomain>.workers.dev` in `config.js` → `producten.workerUrl`.
+
+### 2.15 `cloudflare/eigen-recepten/` — Recepten-Eigen
+
+**File:** `cloudflare/eigen-recepten/eigen_recepten_worker.js` (+ `wrangler.toml`)
+**Config field:** `ownRecipes.workerUrl` in `config.js`.
+
+- **Bindings:** `EIGEN_RECEPTEN_KV` (new KV namespace). No secrets, no login.
+- Same "read it all, write it all back" pattern as Producten. Recipe photos are
+  downscaled client-side and stored as data URLs in the document.
+- Routes: `GET /eigen-recepten[?since=]`, `PUT /eigen-recepten`.
+- Until `workerUrl` is replaced (it still contains `YOUR-SUBDOMAIN`) the page works
+  in a local-only mode (localStorage, this browser only) and shows a notice.
+- Recipes are added on the page itself (`recepten-eigen.html`); nothing in `config.js`
+  needs editing, except the optional `ownRecipes.categories` quick-pick list.
+
+**Deploy:** create the KV namespace (`npx wrangler kv namespace create EIGEN_RECEPTEN_KV`),
+put its id in `wrangler.toml`, `npx wrangler deploy`, then put
+`https://eigen-recepten.<your-subdomain>.workers.dev` in `config.js` → `ownRecipes.workerUrl`.
+
+### 2.14 `cloudflare/levenspech/` — Levenspech (custom images + custom content)
+
+**File:** `cloudflare/levenspech/levenspech_worker.js` (+ `wrangler.toml`)
+**Config field:** `workerUrl` in `assets/js/levenspech/config/images.js`.
+
+- **Bindings:** `LEVENSPECH_BUCKET` (an **R2** bucket) and the **same `TOKEN_SECRET`
+  secret as the gallery Worker** (§2.2) — the site's login token is verified here too.
+  Everything requires login; logged out, the game never contacts this Worker and uses
+  the built-in drawings/emoji.
+- Routes (all `Authorization: Bearer <token>`): `GET /manifest`, `GET|PUT|DELETE /image?key=`,
+  `PUT /assignments`, `GET|PUT /content`.
+- Stores: the image files, `_assignments.json` (which uploaded file is assigned to which
+  slot) and `_content.json` (your edits to careers/cards/houses/vehicles/money/rules).
+- Limits: 2 MB per image, 400 images, SVGs with scripts are refused, key names are
+  restricted to `[a-z0-9_-]` + image extension.
+- Until `workerUrl` still contains `YOUR-SUBDOMAIN`, the game uses the built-in
+  drawings, dev-pagina → Levenspech-beheer saves content edits only in this browser, and image upload is
+  disabled with an explanation.
+
+**Deploy, step by step**
+
+1. Create the bucket: `npx wrangler r2 bucket create levenspech-images`
+   (dashboard: R2 → Create bucket). The bucket is *private*; no public access needed.
+2. `cd cloudflare/levenspech && npx wrangler deploy`.
+3. Set the secret to the **same value** you used for the gallery Worker:
+   `npx wrangler secret put TOKEN_SECRET`.
+4. Check `ALLOWED_ORIGINS` at the top of the Worker (it is copied from the gallery Worker;
+   add your domain if it differs).
+5. Put the Worker URL in `assets/js/levenspech/config/images.js` → `workerUrl`.
+6. Log in on the site, open Levenspech → dev-pagina → Levenspech-beheer → 🖼️ Afbeeldingen.
+
+**Image naming** (`<kind>_<id>.<ext>`; `-` in an id becomes `_`): `career_pilot.png`,
+`money_500.png`, `house_villa.png`, `card_car_repair.png`, `vehicle_minivan.png`.
+A file with such a name is used automatically; dev-pagina → Levenspech-beheer can also assign any uploaded file
+to any slot. Order of preference: custom Cloudflare image (logged in) → `image` field in
+the config (https link or `assets/...` project path) → built-in drawing/emoji.
 
 ## Appendix — "Onze Reizen" map data (not a Worker, but related setup)
 

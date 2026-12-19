@@ -12,7 +12,7 @@
 //
 // PERSISTENCE: localStorage, one key, namespaced per logged-in
 // person ('a'/'b' — see auth.js) exactly like the Studie Timer's own
-// state (assets/js/modules/study-timer.js's KEY constant). This is a
+// state (assets/js/timer/study-timer.js's KEY constant). This is a
 // deliberate architecture match, not an oversight: the Studie Timer
 // itself never synced its tree/growth progress to a Cloudflare
 // Worker either, so collectible progress staying local-per-browser

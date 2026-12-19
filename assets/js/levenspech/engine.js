@@ -1,0 +1,843 @@
+// =================================================================
+// LEVENSPECH — SPELMOTOR (regels, zonder scherm)
+// -----------------------------------------------------------------
+// Alles wat de regels bepalen staat hier als gewone functies op een
+// "state"-object (JSON, dus eenvoudig op te slaan). Geen DOM, geen
+// animaties: flow.js verbindt dit met het scherm.
+//
+// `env` = { content, layout, statics, rng }
+//   content  careers, lifeCards, houses, vehicles, money, investments, gameRules (zie config/ + content.js)
+//   layout   uitkomst van geometry.js layoutBoard()
+//   statics  partnerPresets, childNames, spaceTypes, ...
+//   rng      () => getal 0..1 (Math.random, of een vaste reeks in tests)
+//
+// Geldwijzigingen lopen ALTIJD via credit() / pay() / transfer(), die ook
+// het overzicht per speler (stats + tx) bijhouden.
+// =================================================================
+
+import { sumPerks, cleanPerks } from './perks.js';
+
+export const MAX_FAMILY = 6;
+const pick = (rng, list) => list[Math.floor(rng() * list.length)];
+
+/** Kleine vaste random-reeks (voor tests en simulaties). */
+export function makeRng(seed = 1) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const newId = (rng) => `${Math.floor(rng() * 1e9).toString(36)}${Date.now().toString(36)}`;
+const rules = (env) => env.content.gameRules;
+export const spaceOf = (env, id) => env.layout.byId.get(id);
+export const isStop = (env, space) => Boolean(space && env.statics.spaceTypes[space.type]?.stop);
+
+// ---------------------------------------------------------------
+// Opzoeken met terugval op de "snapshot" in de speler
+// (verwijder je later een carrière/huis/auto uit de config, dan blijft een lopend spel gewoon werken)
+// ---------------------------------------------------------------
+export const careerDef = (env, p) => (p.career ? env.content.careers.find((c) => c.id === p.career.id) || p.career : null);
+export const houseDef = (env, p) => (p.house ? env.content.houses.find((h) => h.id === p.house.id) || p.house : null);
+export const vehicleDef = (env, p) => env.content.vehicles.find((v) => v.id === p.vehicle?.id) || p.vehicle;
+
+const snap = (d, keys) => Object.fromEntries(keys.map((k) => [k, d[k]]).filter(([, v]) => v !== undefined));
+const careerSnap = (c) => ({ ...snap(c, ['id', 'name', 'emoji', 'description', 'salary', 'color', 'image']), perks: cleanPerks(c.perks) });
+const houseSnap = (h) => ({ ...snap(h, ['id', 'name', 'emoji', 'description', 'price', 'resale', 'art', 'image']), perks: cleanPerks(h.perks) });
+const vehicleSnap = (v) => ({ ...snap(v, ['id', 'name', 'emoji', 'description', 'price', 'resale', 'art', 'capacity', 'seats', 'image']), perks: cleanPerks(v.perks) });
+
+export const houseValue = (env, h) => (h ? Math.round(h.resale ?? h.price * rules(env).market.defaultResaleRate) : 0);
+export const vehicleValue = (env, v) => (v ? Math.round(v.resale ?? v.price * rules(env).market.vehicleResaleRate) : 0);
+
+export function playerPerks(env, p) {
+  return [...cleanPerks(careerDef(env, p)?.perks), ...cleanPerks(houseDef(env, p)?.perks), ...cleanPerks(vehicleDef(env, p)?.perks)];
+}
+/** Rondt een bedrag af op een veelvoud van gameRules.moneyStep (standaard € 5.000). */
+export function roundMoney(env, x) {
+  const step = Number(rules(env).moneyStep) || 0;
+  return step > 0 ? Math.round(x / step) * step : Math.round(x);
+}
+
+/** Tekst van een kaart met de echte waarden erin: {bedrag}, {raise}, {multiplier}, {amount}, {step}. Losse regels als
+ *  "Betaal € 7.500." uit oudere kaarten worden weggehaald: het bedrag staat los op de kaart en kan dus nooit afwijken. */
+export function cardText(card, env = null) {
+  const eurs = (n) => `€ ${Math.abs(Math.round(Number(n) || 0)).toLocaleString('nl-NL')}`;
+  const e = card.effect || {};
+  const step = env ? rules(env).moneyStep : 5000;
+  return String(card.description || '')
+    .replace(/\n?\s*(?:Betaal|Ontvang)\s+€\s*[\d.,]+\.?\s*$/i, '')
+    .replace(/\{bedrag\}/g, eurs(card.money))
+    .replace(/\{raise\}/g, eurs(e.raise))
+    .replace(/\{multiplier\}/g, eurs(e.multiplier))
+    .replace(/\{amount\}/g, eurs(e.amount))
+    .replace(/\{step\}/g, eurs(step))
+    .trim();
+}
+
+export const familySize = (p) => 1 + (p.partner ? 1 : 0) + p.children.length;
+export const vehicleCapacity = (env, p) => Math.min(MAX_FAMILY, Number(vehicleDef(env, p)?.capacity) || MAX_FAMILY);
+
+// ---------------------------------------------------------------
+// Spel aanmaken
+// ---------------------------------------------------------------
+const STAT_KEYS = ['income', 'reward', 'expense', 'penalty', 'house', 'other'];
+
+export function createGame(env, setups) {
+  const r = rules(env);
+  const startVehicle = env.content.vehicles.find((v) => v.id === env.statics.playerDefaults.startVehicle) || env.content.vehicles[0];
+  const players = setups.map((s, i) => {
+    const vehicle = env.content.vehicles.find((v) => v.id === s.vehicleId) || startVehicle;
+    const path = s.path === 'work' ? 'work' : 'student';
+    const sp = r.startPaths[path] || {};
+    // Startlening van de bank (student): het geld staat meteen op je rekening en telt als lening (aflossen aan het eind).
+    // Dit staat bewust niet in `stats`/`tx`: het is de beginstand, geen gebeurtenis tijdens het spel.
+    const startLoan = Math.max(0, Math.round(Number(sp.loan) || 0));
+    const loanUnit = Number(r.loan?.unit) > 0 ? Number(r.loan.unit) : startLoan;
+    const startLoans = startLoan > 0 ? Math.max(1, Math.round(startLoan / loanUnit)) : 0;
+    const ownMoney = Number.isFinite(s.startMoney) ? s.startMoney : (sp.money ?? 0);
+    return {
+      id: `p${i + 1}`,
+      name: String(s.name || `Speler ${i + 1}`).slice(0, 20),
+      color: s.color,
+      avatar: { ...s.avatar },
+      path,
+      money: ownMoney + startLoan,
+      startLoan,
+      pos: env.layout.startIds?.[path] || env.layout.startId,
+      trail: [],
+      chosen: null,
+      career: null,
+      raise: 0,
+      partner: null,
+      married: false,
+      children: [],
+      vehicle: vehicleSnap(vehicle),
+      house: null,
+      investments: [],
+      loans: startLoans,
+      retired: false,
+      retireRank: null,
+      retireBonus: 0,
+      skip: 0,
+      mystery: 0,            // aantal onbekende kaarten (pas aan het eind onthuld)
+      mysteryResults: [],    // [{ amount, title, text }] na het onthullen
+      mysteryTotal: 0,
+      insurance: { house: false, vehicle: false },
+      stats: Object.fromEntries(STAT_KEYS.map((k) => [k, 0])),
+      tx: [],
+    };
+  });
+  return { v: 2, current: 0, round: 1, turns: 0, players, recent: [], numbers: {}, retiredCount: 0, finished: false, log: [] };
+}
+
+export const activePlayers = (state) => state.players.filter((p) => !p.retired);
+export const currentPlayer = (state) => state.players[state.current];
+
+// ---------------------------------------------------------------
+// Geld
+// ---------------------------------------------------------------
+function record(state, p, amount, category, label) {
+  const cat = STAT_KEYS.includes(category) ? category : 'other';
+  p.stats[cat] += amount;
+  p.tx.push({ n: state.turns, amount, category: cat, label });
+  if (p.tx.length > 80) p.tx.shift();
+}
+
+/** Geld erbij. category: income | reward | other | ... */
+export function credit(state, p, amount, category, label) {
+  const a = Math.round(amount);
+  if (!a) return 0;
+  p.money += a;
+  record(state, p, a, category, label);
+  return a;
+}
+
+export const canAfford = (p, amount) => p.money >= amount;
+
+/**
+ * Betaalt `amount`. Verplicht (standaard): is er te weinig geld en staan leningen aan,
+ * dan leent de bank per `loan.unit` tot het kan. Niet-verplicht en te weinig geld = { ok:false }.
+ */
+export function pay(env, state, p, amount, category, label, { mandatory = true } = {}) {
+  const a = Math.round(amount);
+  const out = { ok: true, paid: a, loans: 0 };
+  if (a <= 0) return { ...out, paid: 0 };
+  if (p.money < a) {
+    const loan = rules(env).loan;
+    if (!mandatory) return { ok: false, paid: 0, loans: 0, short: a - p.money };
+    if (loan.enabled && loan.unit > 0) {
+      while (p.money < a) {
+        p.money += loan.unit;
+        p.loans += 1;
+        out.loans += 1;
+        record(state, p, loan.unit, 'other', 'Lening van de bank');
+      }
+    }
+  }
+  p.money -= a;
+  record(state, p, -a, category, label);
+  return out;
+}
+
+/** Overboeken van de ene speler naar de andere. Betaler leent zo nodig (verplicht). */
+export function transfer(env, state, from, to, amount, label) {
+  const res = pay(env, state, from, amount, 'penalty', label, { mandatory: true });
+  credit(state, to, amount, 'reward', label);
+  return res;
+}
+
+/**
+ * Past perks toe op een bedrag uit een kaart/gebeurtenis/vakje.
+ * source 'card' = winst +boost, kosten −korting; 'space' = alleen kosten −korting.
+ */
+export function previewMoney(env, p, amount, source = 'card', damage = null) {
+  const perks = playerPerks(env, p);
+  let a = amount;
+  let note = '';
+  if (amount < 0 && damage && p.insurance?.[damage]) {
+    const cov = rules(env).insurance.coverage;
+    return { amount: roundMoney(env, amount * (1 - cov)), original: amount, note: `Je verzekering vergoedt ${Math.round(cov * 100)}% van de schade`, insured: true };
+  }
+  if (amount > 0 && source === 'card') {
+    const pct = sumPerks(perks, 'cardIncomeBoost', 'pct');
+    if (pct) { a = amount * (1 + pct / 100); note = `+${pct}% door je voordeel`; }
+  } else if (amount < 0 && (source === 'card' || source === 'space')) {
+    const pct = Math.min(90, sumPerks(perks, 'expenseDiscount', 'pct'));
+    if (pct) { a = amount * (1 - pct / 100); note = `${pct}% korting door je voordeel`; }
+  }
+  return { amount: a === amount ? amount : roundMoney(env, a), original: amount, note };
+}
+
+// ---------------------------------------------------------------
+// Salaris, carrière
+// ---------------------------------------------------------------
+export function salaryOf(env, p) {
+  const c = careerDef(env, p);
+  const base = c ? Number(c.salary) + p.raise : rules(env).unemployedIncome;
+  return Math.max(0, base + sumPerks(playerPerks(env, p), 'paydayExtra', 'amount'));
+}
+
+export function collectPayday(env, state, p) {
+  const amount = salaryOf(env, p);
+  credit(state, p, amount, 'income', p.career ? `Salaris (${p.career.name})` : 'Zakgeld');
+  return amount;
+}
+
+export function careerOptions(env, p, filter = 'any', count, state = null) {
+  const r = rules(env);
+  const n = count || r.career.choices;
+  const sorted = [...env.content.careers].sort((x, y) => y.salary - x.salary);
+  // werkenden krijgen de best betaalde banen nooit aangeboden
+  const top = new Set(sorted.slice(0, r.startPaths[p.path]?.excludeTopCareers || 0).map((c) => c.id));
+  let pool = env.content.careers.filter((c) => !top.has(c.id) && (filter === 'any' || c.requires === 'any' || c.requires === filter));
+  if (p.career) pool = pool.filter((c) => c.id !== p.career.id);
+  // een baan die een ander speler al heeft wordt niet aangeboden (gameRules.career.unique)
+  if ((r.career.unique ?? true) && state) {
+    const taken = new Set(state.players.filter((x) => x.id !== p.id && x.career).map((x) => x.career.id));
+    pool = pool.filter((c) => !taken.has(c.id));
+  }
+  // studenten: hogere salarissen hebben een grotere kans (gewicht = (salaris / laagste salaris) ^ macht)
+  const power = p.path === 'student' ? r.career.studentWeightPower : 0;
+  const minSalary = Math.max(1, Math.min(...env.content.careers.map((c) => c.salary)));
+  const out = [];
+  while (out.length < n && pool.length) {
+    const weights = pool.map((c) => Math.pow(Math.max(c.salary, 1) / minSalary, power));
+    let roll = env.rng() * weights.reduce((x, y) => x + y, 0);
+    let idx = pool.length - 1;
+    for (let i = 0; i < pool.length; i += 1) { roll -= weights[i]; if (roll <= 0) { idx = i; break; } }
+    out.push(pool.splice(idx, 1)[0]);
+  }
+  return out;
+}
+
+export function chooseCareer(env, state, p, careerId) {
+  const c = env.content.careers.find((x) => x.id === careerId);
+  if (!c) return { ok: false, reason: 'Onbekende carrière.' };
+  p.career = careerSnap(c);
+  if (c.bonus) credit(state, p, c.bonus, 'reward', `Startbonus ${c.name}`);
+  return { ok: true, career: c, bonus: c.bonus || 0 };
+}
+
+export function promote(state, p, raise) {
+  p.raise += raise;
+  return p.raise;
+}
+
+// ---------------------------------------------------------------
+// Partner, bruiloft, kinderen
+// ---------------------------------------------------------------
+export function partnerOptions(env, p) {
+  const perGender = Math.max(1, Math.ceil(rules(env).partner.choices / 2));
+  const out = [];
+  ['f', 'm'].forEach((g) => {
+    const pool = env.statics.partnerPresets.filter((x) => x.gender === g && x.id !== p.partner?.id);
+    for (let i = 0; i < perGender && pool.length; i += 1) out.push(pool.splice(Math.floor(env.rng() * pool.length), 1)[0]);
+  });
+  return out.sort(() => env.rng() - 0.5);
+}
+
+export function setPartner(p, preset, env = null) {
+  p.partner = { id: preset.id, gender: preset.gender, name: preset.name, skin: preset.skin, hair: preset.hair, hairStyle: preset.hairStyle, accessory: preset.accessory, tagline: preset.tagline };
+  p.married = false;
+  p.partnersMet = (p.partnersMet || 0) + 1;
+  return p.partner;
+}
+
+/** Een nieuwe partner (ook na een break-up) levert een onbekende kaart op; de eerdere kaarten behoud je. */
+export function partnerMystery(env, p) { return addMystery(p, rules(env).mystery.partner ?? 1); }
+
+/** Partners waaruit je kunt kiezen als je het uitmaakt (niet de huidige). */
+export function breakUp(p) { const old = p.partner; p.partner = null; p.married = false; return old; }
+
+/** Ontslag: je verliest je baan en je promoties. Geeft het beroep en de reden terug. */
+export function fire(env, state, p) {
+  const def = careerDef(env, p);
+  const out = { career: p.career, name: def?.name || p.career?.name || 'werknemer', reason: def?.fireReason || 'bezuinigingen op kantoor' };
+  p.career = null;
+  p.raise = 0;
+  return out;
+}
+
+/** Twee spelers ruilen van beroep (promoties blijven bij de persoon). */
+export function swapCareers(env, state, a, b) {
+  const tmp = a.career;
+  a.career = b.career;
+  b.career = tmp;
+  return { a: a.career, b: b.career };
+}
+
+export const canMarry = (p) => Boolean(p.partner) && !p.married;
+
+export function marry(env, state, p) {
+  if (!canMarry(p)) return { ok: false };
+  const w = rules(env).wedding;
+  const cost = pay(env, state, p, w.cost, 'other', 'Bruiloft');
+  const gifts = [];
+  const guests = activePlayers(state).filter((g) => g.id !== p.id);
+  if (guests.length) {
+    guests.forEach((g) => {
+      const res = transfer(env, state, g, p, w.giftPerGuest, `Bruiloftscadeau voor ${p.name}`);
+      gifts.push({ from: g.name, amount: w.giftPerGuest, loans: res.loans });
+    });
+  } else if (w.giftFromBank) {
+    credit(state, p, w.giftFromBank, 'reward', 'Bruiloftscadeaus');
+    gifts.push({ from: 'Familie en vrienden', amount: w.giftFromBank, loans: 0 });
+  }
+  p.married = true;
+  const mys = addMystery(p, rules(env).mystery.wedding);
+  return { ok: true, mystery: mys, cost: w.cost, loans: cost.loans, gifts };
+}
+
+const CHILD_HAIR_STYLES = ['short', 'long', 'curly', 'bun'];
+
+/**
+ * Een nieuw kind: huidskleur van de ene ouder, haarkleur van de andere. Naam is nooit dubbel in het gezin.
+ * `sibling` = de tweelingbroer/-zus: bij een twee-eiige tweeling lijken de twee kinderen juist NIET op elkaar
+ * (ander haar, ander kapsel, andere naam) en kunnen ze zelfs een andere huidskleur hebben.
+ */
+function makeChild(env, p, sibling = null) {
+  const rng = env.rng;
+  const parents = [p.avatar, p.partner].filter(Boolean);
+  const from = pick(rng, parents);
+  const other = pick(rng, parents);
+  const taken = new Set([...p.children.map((c) => c.name), sibling?.name].filter(Boolean));
+  const names = env.statics.childNames.filter((n) => !taken.has(n));
+  let hair = other.hair;
+  let hairStyle = pick(rng, CHILD_HAIR_STYLES);
+  let skin = from.skin;
+  if (sibling) {
+    const otherHairs = parents.map((x) => x.hair).filter((h) => h && h !== sibling.hair);
+    hair = otherHairs.length ? pick(rng, otherHairs) : pick(rng, (env.statics.appearanceOptions?.hairColors || [hair]).filter((h) => h !== sibling.hair));
+    hairStyle = pick(rng, CHILD_HAIR_STYLES.filter((x) => x !== sibling.hairStyle));
+    const otherSkins = parents.map((x) => x.skin).filter((x) => x && x !== sibling.skin);
+    if (otherSkins.length) skin = pick(rng, otherSkins);
+  }
+  return {
+    id: newId(rng),
+    name: pick(rng, names.length ? names : env.statics.childNames),
+    skin,
+    hair,
+    hairStyle,
+    accessory: 'none',
+    ...(sibling ? { twin: true } : {}),
+  };
+}
+
+/** Hoeveel kinderen mogen er nog bij (maximum van de regels én de plekken in het voertuig)? */
+export function childRoom(env, p) {
+  const byRule = rules(env).baby.maxChildren - p.children.length;
+  const noKids = Boolean(vehicleDef(env, p)?.noChildren);
+  const byCar = noKids ? 0 : vehicleCapacity(env, p) - familySize(p);
+  return { noKids, byRule, byCar, room: Math.max(0, Math.min(byRule, byCar, MAX_FAMILY - familySize(p))) };
+}
+
+/**
+ * Bij een gewone gezinsuitbreiding (1 kindje) is er een kleine kans op een twee-eiige tweeling (gameRules.baby.twinChance),
+ * maar alleen als er plek is voor twee kinderen. Geeft het aantal kinderen terug dat er nu bij komt.
+ */
+export function rollTwins(env, p, count = 1) {
+  const chance = Number(rules(env).baby.twinChance) || 0;
+  if (count !== 1 || chance <= 0) return count;
+  if (childRoom(env, p).room < 2) return count;
+  return env.rng() < chance ? 2 : 1;
+}
+
+export function addChildren(env, state, p, count = 1) {
+  const baby = rules(env).baby;
+  const room = childRoom(env, p);
+  const n = Math.min(count, room.room);
+  const added = [];
+  for (let i = 0; i < n; i += 1) {
+    const c = makeChild(env, p, n === 2 && i === 1 ? added[0] : null);
+    if (n === 2 && i === 0) c.twin = true;
+    p.children.push(c);
+    added.push(c);
+    addMystery(p, rules(env).mystery.child);
+    if (baby.gift) credit(state, p, baby.gift, 'reward', `Kraamcadeau voor ${c.name}`);
+    const fam = sumPerks(playerPerks(env, p), 'familyBonus', 'amount');
+    if (fam) credit(state, p, fam, 'reward', 'Gezinsbonus');
+  }
+  let fullBonus = 0;
+  if (n === 0 && room.byRule <= 0 && baby.fullFamilyBonus) {
+    fullBonus = baby.fullFamilyBonus;
+    credit(state, p, fullBonus, 'reward', 'Gezin is compleet');
+  }
+  return { added, blocked: count - n, blockedByCar: room.byRule > 0 && room.byCar <= 0, fullBonus };
+}
+
+// ---------------------------------------------------------------
+// Huizen, voertuigen, beleggingen
+// ---------------------------------------------------------------
+export function houseOptions(env, p) {
+  const disc = Math.min(90, sumPerks(playerPerks(env, p), 'houseDiscount', 'pct'));
+  const current = houseValue(env, houseDef(env, p));
+  return env.content.houses.map((h) => {
+    const price = roundMoney(env, h.price * (1 - disc / 100));
+    const net = price - current;
+    const owned = p.house?.id === h.id;
+    return { house: h, price, discount: disc, tradeIn: current, net, owned, affordable: p.money >= net, reason: owned ? 'Dit huis heb je al.' : p.money < net ? `Je mist nog € ${(net - p.money).toLocaleString('nl-NL')}.` : '' };
+  });
+}
+
+export function buyHouse(env, state, p, houseId) {
+  const opt = houseOptions(env, p).find((o) => o.house.id === houseId);
+  if (!opt) return { ok: false, reason: 'Onbekend huis.' };
+  if (opt.owned || !opt.affordable) return { ok: false, reason: opt.reason };
+  if (opt.net >= 0) pay(env, state, p, opt.net, 'house', `Huis gekocht: ${opt.house.name}`, { mandatory: false });
+  else credit(state, p, -opt.net, 'house', `Huis gekocht: ${opt.house.name} (met overwaarde)`);
+  // kaarten: het VERSCHIL met je oude huis (naar een groter huis = erbij, naar een kleiner huis = eraf; nooit onder 0)
+  const before = houseMystery(env, houseDef(env, p));
+  const after = houseMystery(env, opt.house);
+  p.house = houseSnap(opt.house);
+  const delta = after - before;
+  const mystery = delta >= 0 ? addMystery(p, delta) : -Math.min(p.mystery, -delta);
+  if (mystery < 0) p.mystery += mystery;
+  return { ok: true, house: opt.house, net: opt.net, mystery };
+}
+
+/** `extra` = aantal extra plekken dat nodig is (bv. 1 voor een nieuwe partner). */
+export function vehicleOptions(env, p, extra = 0) {
+  const disc = Math.min(90, sumPerks(playerPerks(env, p), 'vehicleDiscount', 'pct'));
+  const current = vehicleValue(env, vehicleDef(env, p));
+  return env.content.vehicles.map((v) => {
+    const price = roundMoney(env, v.price * (1 - disc / 100));
+    const net = price - current;
+    const owned = p.vehicle?.id === v.id;
+    const fits = Math.min(MAX_FAMILY, Number(v.capacity) || MAX_FAMILY) >= familySize(p) + extra;
+    const affordable = p.money >= net;
+    let reason = '';
+    if (owned) reason = 'Dit voertuig heb je al.';
+    else if (!fits) reason = 'Je gezin past er niet in.';
+    else if (!affordable) reason = `Je mist nog € ${(net - p.money).toLocaleString('nl-NL')}.`;
+    return { vehicle: v, price, discount: disc, tradeIn: current, net, owned, fits, affordable, reason, ok: !reason };
+  });
+}
+
+export function buyVehicle(env, state, p, vehicleId, extra = 0) {
+  const opt = vehicleOptions(env, p, extra).find((o) => o.vehicle.id === vehicleId);
+  if (!opt) return { ok: false, reason: 'Onbekend voertuig.' };
+  if (!opt.ok) return { ok: false, reason: opt.reason };
+  if (opt.net >= 0) pay(env, state, p, opt.net, 'other', `Voertuig: ${opt.vehicle.name}`, { mandatory: false });
+  else credit(state, p, -opt.net, 'other', `Voertuig: ${opt.vehicle.name} (inruil)`);
+  const previous = p.vehicle;
+  p.vehicle = vehicleSnap(opt.vehicle);
+  const mystery = addMystery(p, opt.vehicle.mystery ?? rules(env).mystery.vehicle);
+  return { ok: true, vehicle: opt.vehicle, previous, net: opt.net, mystery };
+}
+
+export function investOptions(env, p) {
+  return env.content.investments.map((i) => ({ inv: i, affordable: p.money >= i.cost, reason: p.money >= i.cost ? '' : `Je mist nog € ${(i.cost - p.money).toLocaleString('nl-NL')}.` }));
+}
+
+/** `spin` = uitkomst van het rad (alleen nodig voor beleggingen met `wheel`). */
+export function buyInvestment(env, state, p, invId, spin) {
+  const inv = env.content.investments.find((i) => i.id === invId);
+  if (!inv) return { ok: false, reason: 'Onbekende belegging.' };
+  if (p.money < inv.cost) return { ok: false, reason: `Je mist nog € ${(inv.cost - p.money).toLocaleString('nl-NL')}.` };
+  let value = inv.value ?? inv.cost;
+  let multiplier = null;
+  if (inv.wheel) {
+    const band = inv.wheel.find((b) => spin >= b.from && spin <= b.to);
+    multiplier = band ? band.multiplier : 1;
+    value = Math.round(inv.cost * multiplier);
+  }
+  pay(env, state, p, inv.cost, 'other', `Belegging: ${inv.name}`, { mandatory: false });
+  p.investments.push({ id: inv.id, name: inv.name, emoji: inv.emoji, cost: inv.cost, value, spin: spin ?? null });
+  return { ok: true, inv, value, multiplier };
+}
+
+// ---------------------------------------------------------------
+// Kaarten
+// ---------------------------------------------------------------
+/** Mag deze kaart nu getrokken worden? (Voorkomt onzin: geen tweede partner na het trouwen, geen huisschade zonder huis, ...) */
+export function cardEligible(env, p, card) {
+  const e = card.effect;
+  // wat de kaart nodig heeft (expliciet via `requires`, of vanzelf door het effect)
+  const needs = new Set([card.requires, card.damage === 'house' ? 'house' : null].filter(Boolean));
+  if (e?.type === 'promotion' || e?.type === 'careerChoice' || e?.type === 'fired') needs.add('career');
+  if (e?.type === 'child') needs.add('married');
+  if (needs.has('house') && !p.house) return false;
+  if (needs.has('career') && !p.career) return false;
+  if (needs.has('student') && p.path !== 'student') return false;
+  if (needs.has('married') && !p.married) return false;
+  if (needs.has('partner') && !p.partner) return false;
+  if (needs.has('children') && !p.children.length) return false;
+  if (e?.type === 'partnerChoice' && (p.partner || p.married)) return false;
+  if (e?.type === 'wedding' && !(p.partner && !p.married)) return false;
+  if (e?.type === 'child' && childRoom(env, p).room < 1) return false;
+  if (e?.type === 'spinForMoney' && e.sign < 0 && p.money <= 0) return false;
+  return true;
+}
+
+export function drawCard(env, state, p, stage = 'mid') {
+  const all = env.content.lifeCards.filter((c) => (c.weight ?? 1) > 0 && cardEligible(env, p, c));
+  const staged = all.filter((c) => !c.stage || c.stage === 'any' || c.stage === stage);
+  const cards = staged.length ? staged : all;
+  if (!cards.length) return null;
+  const pool = cards.filter((c) => !state.recent.includes(c.id));
+  const list = pool.length ? pool : cards;
+  const total = list.reduce((n, c) => n + (c.weight ?? 1), 0);
+  let r = env.rng() * total;
+  let chosen = list[list.length - 1];
+  for (const c of list) { r -= c.weight ?? 1; if (r <= 0) { chosen = c; break; } }
+  state.recent.push(chosen.id);
+  if (state.recent.length > Math.min(12, Math.floor(cards.length / 2))) state.recent.shift();
+  return chosen;
+}
+
+// ---------------------------------------------------------------
+// Onbekende kaarten: pas aan het eind onthuld
+// ---------------------------------------------------------------
+export function addMystery(p, n) {
+  const k = Math.max(0, Math.round(n || 0));
+  p.mystery += k;
+  return k;
+}
+
+/** Aantal onbekende (Levensweg-)kaarten voor een huis: eigen waarde, anders 1 per `housePer` van de prijs (naar beneden afgerond). */
+export function houseMystery(env, h) {
+  if (!h) return 0;
+  if (Number.isFinite(h.mystery)) return Math.max(0, h.mystery);
+  const per = Number(rules(env).mystery.housePer) || 150000;
+  return Math.max(0, Math.floor(h.price / per));
+}
+
+/** Draait alle onbekende kaarten van een speler om. Geeft de lijst met uitkomsten terug (en slaat ze op). */
+export function revealMystery(env, state, p) {
+  const outcomes = env.content.mystery || [];
+  const out = [];
+  for (let i = 0; i < p.mystery && outcomes.length; i += 1) {
+    const total = outcomes.reduce((n, o) => n + o.weight, 0);
+    let r = env.rng() * total;
+    let o = outcomes[outcomes.length - 1];
+    for (const x of outcomes) { r -= x.weight; if (r <= 0) { o = x; break; } }
+    out.push({ amount: o.amount, title: o.title, text: o.text });
+  }
+  p.mysteryResults = out;
+  p.mysteryTotal = out.reduce((n, o) => n + o.amount, 0);
+  p.mystery = 0;
+  return out;
+}
+
+// ---------------------------------------------------------------
+// Cijfers kopen (optioneel)
+// ---------------------------------------------------------------
+export const numberOwner = (state, n) => state.players.find((p) => p.id === state.numbers[n]) || null;
+
+export function numberOptions(env, state, p) {
+  const { cost } = rules(env).numbers;
+  return Array.from({ length: rules(env).wheelMax }, (_, i) => {
+    const n = i + 1;
+    const owner = numberOwner(state, n);
+    return { n, owner, mine: owner?.id === p.id, affordable: p.money >= cost, ok: !owner && p.money >= cost };
+  });
+}
+
+export function buyNumber(env, state, p, n) {
+  const cost = rules(env).numbers.cost;
+  if (numberOwner(state, n)) return { ok: false, reason: 'Dit cijfer is al van iemand.' };
+  if (p.money < cost) return { ok: false, reason: `Je mist nog € ${(cost - p.money).toLocaleString('nl-NL')}.` };
+  pay(env, state, p, cost, 'other', `Cijfer ${n} gekocht`, { mandatory: false });
+  state.numbers[n] = p.id;
+  return { ok: true, cost };
+}
+
+/** Na een worp (niet in een duel): de eigenaar van dat cijfer krijgt de uitbetaling. */
+export function numberPayout(env, state, value) {
+  const owner = numberOwner(state, value);
+  if (!owner) return null;
+  const amount = rules(env).numbers.payout;
+  credit(state, owner, amount, 'reward', `Cijfer ${value} gedraaid`);
+  return { owner, amount };
+}
+
+// ---------------------------------------------------------------
+// Verzekeringen
+// ---------------------------------------------------------------
+export function insuranceOptions(env, p) {
+  const r = rules(env).insurance;
+  const mk = (kind, label, emoji, premium, has) => {
+    let reason = '';
+    if (p.insurance[kind]) reason = 'Al verzekerd.';
+    else if (kind === 'house' && !p.house) reason = 'Je hebt geen huis om te verzekeren.';
+    else if (p.money < premium) reason = `Je mist nog € ${(premium - p.money).toLocaleString('nl-NL')}.`;
+    return { kind, label, emoji, premium, coverage: r.coverage, owned: p.insurance[kind], reason, ok: !reason, has };
+  };
+  return [mk('house', 'Huisverzekering', '🏠', r.housePremium), mk('vehicle', 'Voertuigverzekering', '🚗', r.vehiclePremium)];
+}
+
+export function buyInsurance(env, state, p, kind) {
+  const opt = insuranceOptions(env, p).find((o) => o.kind === kind);
+  if (!opt || !opt.ok) return { ok: false, reason: opt?.reason || 'Niet mogelijk.' };
+  pay(env, state, p, opt.premium, 'other', opt.label, { mandatory: false });
+  p.insurance[kind] = true;
+  return { ok: true, opt };
+}
+
+// ---------------------------------------------------------------
+// Minigame: duel
+// ---------------------------------------------------------------
+export const duelOpponents = (state, p) => state.players.filter((x) => x.id !== p.id && !x.retired);
+/** Omschrijving van een duel, altijd opgebouwd uit de echte bedragen (de titel in de config is alleen een naam). */
+export function duelTitle(v) {
+  const eurs = (n) => `€ ${Math.round(n).toLocaleString('nl-NL')}`;
+  const parts = [];
+  if (v.winnerFromBank) parts.push(`de winnaar krijgt ${eurs(v.winnerFromBank)} van de bank`);
+  if (v.loserToWinner) parts.push(`de verliezer betaalt de winnaar ${eurs(v.loserToWinner)}`);
+  if (v.loserToBank) parts.push(`de verliezer betaalt ${eurs(v.loserToBank)} aan de bank`);
+  const t = parts.join(', ');
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'Hoogste worp wint';
+}
+
+export function pickDuel(env) {
+  const list = env.content.duels || [];
+  return list.length ? list[Math.floor(env.rng() * list.length)] : null;
+}
+/** Past de uitkomst toe. a/b zijn de worpen. Geeft { winner, loser, tie, lines }. */
+export function resolveDuel(env, state, variant, playerA, playerB, throwA, throwB) {
+  if (throwA === throwB) return { tie: true };
+  const [winner, loser] = throwA > throwB ? [playerA, playerB] : [playerB, playerA];
+  const lines = [];
+  if (variant.winnerFromBank) { credit(state, winner, variant.winnerFromBank, 'reward', 'Duel gewonnen'); lines.push(`${winner.name} krijgt € ${variant.winnerFromBank.toLocaleString('nl-NL')} van de bank`); }
+  if (variant.loserToWinner) { transfer(env, state, loser, winner, variant.loserToWinner, 'Duel verloren'); lines.push(`${loser.name} betaalt € ${variant.loserToWinner.toLocaleString('nl-NL')} aan ${winner.name}`); }
+  if (variant.loserToBank) { pay(env, state, loser, variant.loserToBank, 'penalty', 'Duel verloren', { mandatory: true }); lines.push(`${loser.name} betaalt € ${variant.loserToBank.toLocaleString('nl-NL')} aan de bank`); }
+  return { tie: false, winner, loser, lines };
+}
+
+// ---------------------------------------------------------------
+// Casino-pensioen
+// ---------------------------------------------------------------
+export const casinoMaxStake = (env, p) => Math.max(0, Math.min(rules(env).casino.maxStake, p.money));
+/** picks = gekozen getallen. Wint als de worp een van de picks is: je inzet terug + nog een keer je inzet + de vaste winstbonus.
+ *  Anders ben je je inzet kwijt (plus eventueel gameRules.casino.lossBonus). */
+export function resolveCasino(env, state, p, picks, stake, spin) {
+  const cfg = rules(env).casino;
+  const won = picks.includes(spin);
+  const out = { won, stake, spin, gain: 0, bonus: 0 };
+  if (won) {
+    out.bonus = Number(cfg.winBonus) || 0;
+    out.gain = stake + out.bonus; // de inzet zelf krijg je gewoon terug; hierbij komt nog een keer de inzet + de bonus
+    if (out.gain) credit(state, p, out.gain, 'reward', 'Casino gewonnen');
+  } else {
+    out.bonus = Number(cfg.lossBonus) || 0;
+    if (stake > 0) pay(env, state, p, stake, 'penalty', 'Casino verloren', { mandatory: true });
+    if (out.bonus) credit(state, p, out.bonus, 'reward', 'Casino: troostprijs');
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------
+// Bord: lopen, vakjes, acties
+// ---------------------------------------------------------------
+
+/** Loopt `steps` vakjes vooruit. Stopt bij een stopvakje (splitsing, kerk, carrière, pensioen) of het einde. */
+export function walkForward(env, p, steps) {
+  const path = [];
+  let pos = p.pos;
+  let chosen = p.chosen;
+  for (let i = 0; i < steps; i += 1) {
+    const here = spaceOf(env, pos);
+    if (!here.next.length) break;
+    let nextId = here.next[0];
+    if (here.next.length > 1) nextId = here.next.includes(chosen) ? chosen : here.next[0];
+    path.push(nextId);
+    pos = nextId;
+    chosen = null;
+    if (isStop(env, spaceOf(env, pos))) break;
+  }
+  return path;
+}
+
+/** Zet de speler op het einde van `path` (bijwerken van spoor en gekozen route). */
+export function applyPath(p, path) {
+  path.forEach((id) => {
+    p.trail.push(p.pos);
+    if (p.trail.length > 16) p.trail.shift();
+    p.pos = id;
+  });
+  if (path.length) p.chosen = null;
+}
+
+/** Loopt terug langs je eigen spoor, maar nooit in of voorbij een stopvakje. */
+export function walkBackward(env, p, steps) {
+  const path = [];
+  const trail = [...p.trail];
+  for (let i = 0; i < steps; i += 1) {
+    const prev = trail[trail.length - 1];
+    if (!prev || isStop(env, spaceOf(env, prev))) break;
+    trail.pop();
+    path.push(prev);
+  }
+  return path;
+}
+
+export function applyBackward(p, path) {
+  path.forEach(() => { p.pos = p.trail.pop(); });
+}
+
+/** Beschrijving (acties) van wat er gebeurt als je op dit vakje landt. */
+export function actionsForSpace(env, state, p, space) {
+  const t = space.type;
+  switch (t) {
+    case 'bonus': return [{ type: 'money', amount: space.amount, source: 'space', category: 'reward', title: space.title || 'Geldprijs', text: space.text || '', emoji: '💰' }];
+    case 'expense':
+      if (space.damage === 'house' && !p.house) return [{ type: 'note', emoji: '🏠', title: space.title || 'Schade', text: 'Je huurt nog: de verhuurder betaalt de schade. Gelukkig!', minor: true }];
+      return [{ type: 'money', amount: -space.amount, source: 'space', damage: space.damage || null, category: space.damage ? 'penalty' : 'penalty', title: space.title || 'Onverwachte kosten', text: space.text || '', emoji: space.damage === 'vehicle' ? '🚗' : space.damage === 'house' ? '🏠' : '💸' }];
+    case 'education': return [{ type: 'money', amount: -space.amount, source: 'space', category: 'expense', title: space.title || 'Opleiding', text: space.text || '', emoji: '🎓' }];
+    case 'card': return [{ type: 'drawCard', stage: space.stage }];
+    case 'mystery': return [{ type: 'mystery', count: rules(env).mystery.tile }];
+    case 'duel': return [{ type: 'duel' }];
+    case 'insurance': return [{ type: 'insurance' }];
+    case 'newjob': return [{ type: 'careerChoice', filter: 'any', mandatory: true, title: 'Nieuwe baan!', text: 'Je moet van baan wisselen. Kies een nieuw beroep (een baan van een andere speler wordt niet aangeboden).' }];
+    case 'swapjob': return [{ type: 'swapJob' }];
+    case 'career': return [{ type: 'careerChoice', filter: space.filter || 'any', mandatory: space.mandatory !== false, title: space.title, text: space.text }];
+    // zonder partner: kies er een; met een partner (nog niet getrouwd): blijf bij hem/haar of maak het uit en kies een nieuwe liefde
+    case 'love': return p.married
+      ? [{ type: 'note', emoji: '💞', title: 'Romantisch uitje', text: `Je gaat uit eten met ${p.partner.name}. Het is gezellig!` }]
+      : [{ type: 'partnerChoice' }];
+    case 'church': return [{ type: 'wedding' }];
+    case 'baby': return [{ type: 'child', count: 1 }];
+    case 'house': return [{ type: 'houseMarket' }];
+    case 'car': return [{ type: 'dealer' }];
+    case 'invest': return [{ type: 'invest' }];
+    case 'event': return [{ type: 'showCard', card: { id: `event-${space.id}`, category: 'luck', ...space.card } }];
+    case 'fork': return [{ type: 'fork', space }];
+    case 'retire': return [{ type: 'retire', space }];
+    case 'start': return [];
+    default: return [];
+  }
+}
+
+/** Acties van een kaart: eerst het geld, dan het effect. */
+export function actionsForCard(card) {
+  const out = [];
+  if (card.money) out.push({ type: 'money', amount: card.money, source: 'card', damage: card.damage || null, category: card.money > 0 ? 'reward' : 'penalty', title: card.title, text: card.description, silent: true });
+  const e = card.effect;
+  if (e && e.type) out.push({ ...e, type: e.type, fromCard: true });
+  return out;
+}
+
+// ---------------------------------------------------------------
+// Pensioen en eindvermogen
+// ---------------------------------------------------------------
+export function retire(env, state, p, space) {
+  state.retiredCount += 1;
+  p.retired = true;
+  p.retireRank = state.retiredCount;
+  const r = rules(env).retirement;
+  const out = { rank: p.retireRank, order: 0, extra: 0, perk: 0 };
+  out.order = r.orderBonus[p.retireRank - 1] || 0;
+  if (out.order) credit(state, p, out.order, 'reward', `Pensioenbonus (${p.retireRank}e)`);
+  if (space?.bonus) { out.extra = space.bonus; credit(state, p, out.extra, 'reward', space.title || 'Pensioen'); }
+  out.perk = sumPerks(playerPerks(env, p), 'retirementBonus', 'amount');
+  if (out.perk) credit(state, p, out.perk, 'reward', 'Pensioenvoordeel');
+  p.retireBonus = out.order + out.extra + out.perk;
+  return out;
+}
+
+export function computeWealth(env, p) {
+  const f = rules(env).finalWealth;
+  const loan = rules(env).loan;
+  const perks = playerPerks(env, p);
+  const lines = {
+    cash: f.cash ? p.money : 0,
+    house: f.house ? houseValue(env, houseDef(env, p)) : 0,
+    vehicle: f.vehicle ? vehicleValue(env, vehicleDef(env, p)) : 0,
+    investments: f.investments ? p.investments.reduce((n, i) => n + i.value, 0) : 0,
+    children: (f.perChild || 0) * p.children.length,
+    married: p.married ? f.married || 0 : 0,
+    perks: f.perks ? sumPerks(perks, 'finalBonus', 'amount') : 0,
+    mystery: p.mysteryTotal || 0,
+    loans: -p.loans * (loan.repay || 0),
+  };
+  lines.total = Object.values(lines).reduce((a, b) => a + b, 0);
+  return lines;
+}
+
+/** Eindstand, hoogste eerst. Gelijke totalen delen de plek. */
+export function standings(env, state) {
+  const rows = state.players.map((p) => ({ player: p, wealth: computeWealth(env, p) }));
+  rows.sort((a, b) => b.wealth.total - a.wealth.total);
+  let place = 0;
+  rows.forEach((r, i) => {
+    if (i === 0 || r.wealth.total !== rows[i - 1].wealth.total) place = i + 1;
+    r.place = place;
+  });
+  return rows;
+}
+
+// ---------------------------------------------------------------
+// Beurten
+// ---------------------------------------------------------------
+
+/** Gaat naar de volgende speler die nog niet met pensioen is. Geeft false als het spel voorbij is. */
+export function advanceTurn(env, state) {
+  state.turns += 1;
+  if (activePlayers(state).length === 0) { state.finished = true; return false; }
+  const n = state.players.length;
+  for (let i = 1; i <= n; i += 1) {
+    const raw = state.current + i;
+    const idx = raw % n;
+    if (!state.players[idx].retired) {
+      if (raw >= n) state.round += 1; // we zijn rond het bord van spelers gegaan
+      state.current = idx;
+      break;
+    }
+  }
+  if (state.round > rules(env).maxRounds) { state.finished = true; return false; }
+  return true;
+}
+
+/** Zet iedereen die nog speelt met pensioen zonder bonus (voor "spel beëindigen"/veiligheidsgrens). */
+export function forceFinish(env, state) {
+  activePlayers(state).forEach((p) => {
+    state.retiredCount += 1;
+    p.retired = true;
+    p.retireRank = state.retiredCount;
+  });
+  state.finished = true;
+}

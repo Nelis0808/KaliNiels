@@ -121,6 +121,167 @@
   color: var(--color-text-muted);
 }
 
+/* =============================================================
+   SUBMENU (flyout) — bv. "Recepten" -> Eigen / AH / Website
+   Gedrag + positionering: nav-dropdown.js (setupSubmenu).
+   Het submenu staat absoluut BINNEN .nav-dropdown-menu; nav-dropdown.js
+   zet left/top en data-placement (right | left | below | above | inline).
+   ============================================================= */
+
+/* Wrapper = één cel in het raster van Meer. Bewust NIET gepositioneerd,
+   zodat het submenu aan het Meer-menu zelf verankerd is en niets in het
+   raster verschuift. */
+.nav-submenu-item {
+  display: block;
+}
+
+/* De knop ziet eruit als de andere regels in Meer, plus een pijltje */
+.nav-dropdown-menu .nav-submenu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  text-align: center;
+  color: inherit;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.nav-dropdown-menu .nav-submenu-trigger:hover,
+.nav-dropdown-menu .nav-submenu-trigger:focus-visible,
+.nav-submenu-item.is-open > .nav-submenu-trigger {
+  background: var(--color-border);
+  color: var(--color-primary);
+}
+
+.nav-submenu-item.has-current > .nav-submenu-trigger {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.nav-submenu-chevron {
+  display: inline-block;
+  font-size: 1.1em;
+  line-height: 1;
+  opacity: 0.7;
+  transition: transform var(--transition-fast), opacity var(--transition-fast);
+}
+
+.nav-submenu-item.is-open > .nav-submenu-trigger .nav-submenu-chevron {
+  opacity: 1;
+}
+
+/* Pijl wijst naar de kant waar het submenu opent */
+.nav-submenu-item[data-placement='left'] .nav-submenu-chevron { transform: rotate(180deg); }
+.nav-submenu-item[data-placement='below'] .nav-submenu-chevron,
+.nav-submenu-item[data-placement='above'] .nav-submenu-chevron { transform: rotate(90deg); }
+.nav-submenu-item[data-placement='above'] .nav-submenu-chevron { transform: rotate(-90deg); }
+
+/* Het paneel zelf: zelfde look als het Meer-menu (kleur, hoek, schaduw),
+   dicht = onzichtbaar maar wel meetbaar (geen display:none). */
+.nav-submenu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-6px);
+  /* visibility pas ná het uitfaden uitzetten, direct aanzetten bij openen */
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0s linear 0.16s;
+}
+
+.nav-submenu[data-placement='left']  { transform: translateX(6px); }
+.nav-submenu[data-placement='below'] { transform: translateY(-6px); }
+.nav-submenu[data-placement='above'] { transform: translateY(6px); }
+
+.nav-submenu-item.is-open > .nav-submenu {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition-delay: 0s;
+}
+
+/* Onzichtbare "brug" tussen knop/Meer-menu en het submenu: de muis kan
+   er rustig overheen zonder dat het submenu sluit (zie ook de korte
+   sluitvertraging in nav-dropdown.js). */
+.nav-submenu::before {
+  content: '';
+  position: absolute;
+}
+.nav-submenu[data-placement='right']::before { top: 0; bottom: 0; left: -10px; width: 10px; }
+.nav-submenu[data-placement='left']::before  { top: 0; bottom: 0; right: -10px; width: 10px; }
+.nav-submenu[data-placement='below']::before { left: 0; right: 0; top: -12px; height: 12px; }
+.nav-submenu[data-placement='above']::before { left: 0; right: 0; bottom: -12px; height: 12px; }
+
+/* De opties */
+.nav-dropdown-menu .nav-submenu a {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  text-align: left;
+  white-space: nowrap;
+  /* Even groot als het hoofdonderdeel (maten gezet door nav-dropdown.js) */
+  box-sizing: border-box;
+  width: var(--sub-item-w, auto);
+  min-height: var(--sub-item-h, 0);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+/* geen onderstreep-animatie van .nav-links a (er is al een achtergrond-hover) */
+.nav-dropdown-menu .nav-submenu a::after {
+  display: none;
+}
+
+.nav-dropdown-menu .nav-submenu a:hover,
+.nav-dropdown-menu .nav-submenu a:focus-visible {
+  background: var(--color-border);
+  color: var(--color-primary);
+}
+
+.nav-dropdown-menu .nav-submenu a.active {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.nav-submenu-icon {
+  display: inline-flex;
+  width: 1.4em;
+  justify-content: center;
+  font-size: 1.05em;
+  transition: transform var(--transition-fast);
+}
+
+.nav-dropdown-menu .nav-submenu a:hover .nav-submenu-icon,
+.nav-dropdown-menu .nav-submenu a:focus-visible .nav-submenu-icon {
+  transform: scale(1.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-submenu,
+  .nav-submenu-chevron {
+    transition: none;
+  }
+}
+
 /*  Media query for responsive design, adjusting nav dropdown menu and trigger styles
     for screens with a maximum width of 1100px. */
 @media (max-width: 1100px) {
@@ -145,4 +306,56 @@
     padding: var(--space-4) var(--space-5);
     border-top: 1px solid var(--color-border);
   }
+
+  /* Hamburgermenu: het submenu klapt inline open onder het hoofdonderdeel
+     (accordeon), geen zwevend paneel. Opent met een tik. */
+  .nav-dropdown-menu .nav-submenu-trigger {
+    padding: var(--space-4) var(--space-5);
+    border-top: 1px solid var(--color-border);
+    border-radius: 0;
+  }
+
+  .nav-submenu-item[data-placement] .nav-submenu-chevron { transform: rotate(90deg); }
+  .nav-submenu-item.is-open > .nav-submenu-trigger .nav-submenu-chevron { transform: rotate(-90deg); }
+
+  .nav-submenu {
+    position: static;
+    display: none;
+    min-width: 0;
+    padding: 0 0 0 var(--space-4);
+    gap: 0;
+    background: transparent;
+    border: 0;
+    border-left: 2px solid var(--color-primary);
+    border-radius: 0;
+    box-shadow: none;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: none;
+    transition: none;
+    margin-left: var(--space-5);
+  }
+
+  .nav-submenu::before {
+    display: none;
+  }
+
+  .nav-submenu-item.is-open > .nav-submenu {
+    display: flex;
+    animation: nav-submenu-in 0.18s ease both;
+  }
+
+  .nav-dropdown-menu .nav-submenu a {
+    justify-content: flex-start;
+    padding: var(--space-4) var(--space-5);
+    border-radius: 0;
+    width: auto;
+    min-height: 0;
+  }
+}
+
+@keyframes nav-submenu-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
 }

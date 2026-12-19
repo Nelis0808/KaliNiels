@@ -67,7 +67,7 @@ export function linkifyText(text) {
  * doesn't get its name label clipped by the map viewport's
  * `overflow: hidden` boundary, or visually buried under the
  * fixed-corner coord-badge (bottom-right) / hover-name badge
- * (bottom-left) — see .rz-pin-edge-* in assets/css/pages/reizen.css.
+ * (bottom-left) — see .rz-pin-edge-* in assets/css/reizen/reizen.css.
  * Geometry-based, not a per-country/city special case — ANY pin
  * that ends up near an edge (e.g. Miami on the US map) gets the fix
  * automatically, including future ones nobody has added yet.
@@ -84,7 +84,7 @@ export function pinEdgeClasses(xPercent, yPercent) {
 // Stops the mouse wheel from silently incrementing/decrementing a
 // focused <input type="number"> — a native browser behaviour most
 // people never asked for, and especially surprising on fields like
-// recepten.html's servings stepper, which already has its own
+// recepten-website.html's servings stepper, which already has its own
 // explicit −/+ buttons: scrolling the page while the cursor happens
 // to be over the field shouldn't also change its value. Pair with
 // hiding the native spin-button arrows in CSS (see recepten.css) so

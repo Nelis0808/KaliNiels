@@ -1,0 +1,486 @@
+// =================================================================
+// LEVENSPECH — SPELVERLOOP (één beurt, van rad tot einde beurt)
+// -----------------------------------------------------------------
+// flow.js stuurt de regels uit engine.js aan en vraagt het scherm om
+// alles wat een mens moet zien of kiezen. Het scherm is een object
+// `io` met deze (async) methodes; de browser-UI (ui.js) en de test-bot
+// (tools/levenspech-sim.mjs) implementeren allebei dezelfde `io`:
+//
+//   io.refresh()                          alles opnieuw tekenen (geld, gezin, bord)
+//   io.turnStart(player)                  beurt begint (wacht tot de speler klaar is om te draaien)
+//   io.spin(player, {purpose,label})      -> getal 1..wheelMax (het rad)
+//   io.step(player, space, {payday,stop}) token loopt naar dit vakje (en toont evt. salaris)
+//   io.stepBack(player, spaces)           token loopt terug langs deze vakjes
+//   io.notice({player,emoji,title,text,minor})   melding (minor = kort, niet-blokkerend)
+//   io.showMoney(player, {title,text,amount,note,emoji})   geldmelding bij een vakje
+//   io.showCard(player, card, {amount,note})     Levenswegkaart tonen
+//   io.moneyFx(player, delta)             geldanimatie (kleine zwevende bedragen)
+//   io.choose({player,kind,title,text,options,allowSkip}) -> id of null
+//   io.scene(name, payload)               animatie: 'wedding' | 'baby' | 'house' | 'vehicle' | 'retire'
+//   io.casino({player,picks,maxStake,wheelMax}) -> { picks:[getallen], stake }   casino-pensioen: kies getallen + inzet
+//
+// Een keuze-optie is { id, item, label?, sub?, disabled?, reason?, ...extra }; `kind`
+// ('career' | 'partner' | 'house' | 'vehicle' | 'investment' | 'fork' | 'opponent' | 'insurance') bepaalt hoe de UI hem tekent.
+// =================================================================
+
+import * as E from './engine.js';
+
+const MAX_CHAIN = 3; // een kaart die je verplaatst naar een vakje met weer zo'n kaart, enz.
+
+/** Speelt de beurt van de huidige speler en geeft de beurt door. Geeft { finished } terug. */
+export async function playTurn(game, io) {
+  const { env, state } = game;
+  const p = E.currentPlayer(state);
+
+  if (p.retired) { E.advanceTurn(env, state); return { finished: state.finished }; }
+
+  if (p.skip > 0) {
+    p.skip -= 1;
+    await io.notice({ player: p, emoji: '😴', title: 'Beurt overgeslagen', text: `${p.name} slaat deze beurt over.` });
+    E.advanceTurn(env, state);
+    io.refresh();
+    return { finished: state.finished };
+  }
+
+  await io.turnStart(p);
+  let steps = await spinFor(game, io, p, { purpose: 'move', label: 'Hoeveel vakjes ga je vooruit?' });
+  let landed = await moveForward(game, io, p, steps, 0);
+
+  // Na een vakje waar je iets moest kiezen of regelen mag je nog een keer draaien en verder (zie spaceTypes.extraSpin)
+  const maxExtra = env.content.gameRules.extraSpin?.max ?? 0;
+  for (let extra = 0; extra < maxExtra && landed && !p.retired && wantsExtraSpin(env, landed); extra += 1) {
+    await io.notice({ player: p, emoji: '🎲', title: 'Nog een keer draaien!', text: 'Je bent klaar met dit vakje en mag nog een keer draaien en verder.', minor: true });
+    steps = await spinFor(game, io, p, { purpose: 'move', label: 'Nog een keer: hoeveel vakjes ga je vooruit?' });
+    landed = await moveForward(game, io, p, steps, 0);
+  }
+
+  E.advanceTurn(env, state);
+  io.refresh();
+  return { finished: state.finished };
+}
+
+function wantsExtraSpin(env, space) {
+  return Boolean(env.statics.spaceTypes[space.type]?.extraSpin);
+}
+
+/** Loopt vooruit en handelt het vakje af. Geeft het vakje terug waar je als eerste op landde (of null). */
+async function moveForward(game, io, p, steps, depth) {
+  const { env, state } = game;
+  const path = E.walkForward(env, p, steps);
+  if (!path.length) {
+    await io.notice({ player: p, emoji: '🏁', title: 'Einde van de weg', text: 'Verder kun je niet.', minor: true });
+    return null;
+  }
+  for (let i = 0; i < path.length; i += 1) {
+    E.applyPath(p, [path[i]]);
+    const space = E.spaceOf(env, path[i]);
+    const payday = space.type === 'payday' ? E.collectPayday(env, state, p) : null;
+    await io.step(p, space, { payday, stop: i === path.length - 1 && path.length < steps });
+  }
+  const landed = E.spaceOf(env, p.pos);
+  await resolveLanding(game, io, p, landed, depth);
+  return landed;
+}
+
+async function resolveLanding(game, io, p, space, depth) {
+  const actions = E.actionsForSpace(game.env, game.state, p, space);
+  await runActions(game, io, p, actions, depth);
+}
+
+async function runActions(game, io, p, actions, depth) {
+  for (const a of actions) {
+    if (p.retired) return;
+    // eslint-disable-next-line no-await-in-loop
+    await runAction(game, io, p, a, depth);
+  }
+}
+
+/** Draait aan het rad. Behalve in een duel krijgt de eigenaar van het gedraaide cijfer zijn uitbetaling. */
+async function spinFor(game, io, p, opts) {
+  const { env, state } = game;
+  const v = await io.spin(p, opts);
+  if (opts.purpose !== 'duel') {
+    const hit = E.numberPayout(env, state, v);
+    if (hit) {
+      io.refresh();
+      await io.notice({ player: hit.owner, emoji: '🔢', title: `Cijfer ${v}!`, text: `${hit.owner.name} krijgt ${eur(hit.amount)}, want dat cijfer is van ${hit.owner.name}.`, minor: true });
+    }
+  }
+  return v;
+}
+
+const eur = (n) => `€ ${Math.abs(Math.round(n)).toLocaleString('nl-NL')}`;
+
+/** Past een geldbedrag toe (met leningen bij tekort) en meldt een eventuele lening. */
+async function applyMoney(game, io, p, amount, category, label) {
+  const { env, state } = game;
+  if (amount > 0) E.credit(state, p, amount, category, label);
+  else if (amount < 0) {
+    const res = E.pay(env, state, p, -amount, category, label, { mandatory: true });
+    if (res.loans) {
+      io.refresh();
+      await io.notice({ player: p, emoji: '🏦', title: 'De bank springt bij', text: `Je kon dit niet betalen. De bank leent je ${eur(res.loans * env.content.gameRules.loan.unit)}. Aan het eind betaal je ${eur(env.content.gameRules.loan.repay)} per lening terug.` });
+    }
+  }
+  if (amount) await io.moneyFx(p, amount);
+  io.refresh();
+}
+
+async function runAction(game, io, p, a, depth) {
+  const { env, state } = game;
+  switch (a.type) {
+    case 'note':
+      await io.notice({ player: p, emoji: a.emoji, title: a.title, text: a.text, minor: a.minor });
+      break;
+
+    case 'money': {
+      const pv = E.previewMoney(env, p, a.amount, a.source, a.damage);
+      await io.showMoney(p, { title: a.title, text: a.text, amount: pv.amount, note: pv.note, emoji: a.emoji, original: pv.original, damage: a.damage, insured: pv.insured });
+      await applyMoney(game, io, p, pv.amount, a.category, a.title);
+      break;
+    }
+
+    case 'drawCard':
+    case 'showCard': {
+      const card = a.type === 'drawCard' ? E.drawCard(env, state, p, a.stage) : a.card;
+      if (!card) break;
+      const pv = E.previewMoney(env, p, card.money || 0, 'card', card.damage);
+      await io.showCard(p, card, { amount: pv.amount, note: pv.note, original: pv.original, damage: card.damage, insured: pv.insured });
+      if (pv.amount) await applyMoney(game, io, p, pv.amount, pv.amount > 0 ? 'reward' : 'penalty', card.title);
+      await runActions(game, io, p, E.actionsForCard({ ...card, money: 0 }), depth + 1);
+      break;
+    }
+
+    case 'promotion': {
+      E.promote(state, p, a.raise);
+      io.refresh();
+      await io.notice({ player: p, emoji: '📈', title: 'Promotie!', text: `Je salaris stijgt met ${eur(a.raise)} per uitbetaling.\nNu verdien je ${eur(E.salaryOf(env, p))} per uitbetaling.` });
+      break;
+    }
+
+    case 'careerChoice': {
+      const count = p.career ? env.content.gameRules.career.switchChoices : env.content.gameRules.career.choices;
+      const list = E.careerOptions(env, p, a.filter, count, state);
+      if (!list.length) break;
+      const id = await io.choose({
+        player: p, kind: 'career', title: a.title || 'Kies een carrière', text: a.text || '', allowSkip: !a.mandatory,
+        options: list.map((c) => ({ id: c.id, item: c })),
+      });
+      if (id) {
+        const res = E.chooseCareer(env, state, p, id);
+        io.refresh();
+        if (res.bonus) await io.moneyFx(p, res.bonus); // geen bevestigingsscherm: de keuze zelf is duidelijk genoeg
+      }
+      break;
+    }
+
+    // Ontslag: "Je was een {beroep}, maar je bent ontslagen vanwege {reden}." (reden = fireReason van het beroep) en daarna een nieuwe baan
+    case 'fired': {
+      if (!p.career) break;
+      const out = E.fire(env, state, p);
+      io.refresh();
+      await io.notice({ player: p, emoji: '📦', title: 'Ontslagen!', text: `Je was een ${out.name}, maar je bent ontslagen vanwege ${out.reason}.` });
+      await runAction(game, io, p, { type: 'careerChoice', filter: 'any', mandatory: true, title: 'Een nieuwe baan', text: 'Je hebt ontslag gekregen. Kies een nieuw beroep.' }, depth);
+      break;
+    }
+
+    // Beroep ruilen: kies een andere speler met een baan en ruil van beroep
+    case 'swapJob': {
+      if (!p.career) { await io.notice({ player: p, emoji: '🔄', title: 'Beroep ruilen', text: 'Je hebt nog geen beroep om te ruilen.', minor: true }); break; }
+      const cands = state.players.filter((x) => x.id !== p.id && !x.retired && x.career);
+      if (!cands.length) { await io.notice({ player: p, emoji: '🔄', title: 'Beroep ruilen', text: 'Er is niemand met een beroep om mee te ruilen.', minor: true }); break; }
+      const id = await io.choose({ player: p, kind: 'opponent', title: 'Beroep ruilen', text: 'Kies met wie je van beroep ruilt.', allowSkip: true, options: cands.map((o) => ({ id: o.id, item: o })) });
+      const opp = state.players.find((x) => x.id === id);
+      if (!opp) break;
+      E.swapCareers(env, state, p, opp);
+      io.refresh();
+      await io.notice({ player: p, emoji: '🔄', title: 'Beroepen geruild!', text: `${p.name} is nu ${p.career.name} en ${opp.name} is nu ${opp.career.name}.` });
+      break;
+    }
+
+    case 'partnerChoice': {
+      if (p.married) {
+        await io.notice({ player: p, emoji: '💞', title: 'Je hebt al een partner', text: `${p.partner.name} staat al aan je zijde.`, minor: true });
+        break;
+      }
+      let breakup = false;
+      if (p.partner) {
+        // al een (nog niet getrouwde) partner: blijven of het uitmaken voor een nieuwe liefde?
+        const keep = await io.choose({
+          player: p, kind: 'fork', title: 'Een nieuwe liefde?', allowSkip: false,
+          text: `Je bent nu samen met ${p.partner.name}. Blijf je bij ${p.partner.name}, of maak je het uit en ontmoet je iemand nieuws? Voor elke nieuwe partner krijg je een extra Levensweg-kaart; de kaarten die je al had houd je.`,
+          options: [
+            { id: 'stay', item: { label: `Blijf bij ${p.partner.name}`, emoji: '💞', text: 'Alles blijft zoals het is.' }, label: `Blijf bij ${p.partner.name}`, sub: 'Alles blijft zoals het is.' },
+            { id: 'leave', item: { label: 'Maak het uit', emoji: '💔', text: 'Op zoek naar een nieuwe liefde.' }, label: 'Maak het uit', sub: 'Op zoek naar een nieuwe liefde.' },
+          ],
+        });
+        if (keep !== 'leave') break;
+        breakup = true;
+      } else if (E.familySize(p) + 1 > E.vehicleCapacity(env, p)) {
+        await io.notice({ player: p, emoji: '🚗', title: 'Geen plek voor een partner', text: 'Je voertuig zit vol. Koop eerst een grotere auto als je iemand mee wilt laten rijden.' });
+        await runAction(game, io, p, { type: 'dealer', requireFit: true, extra: 1 }, depth);
+        if (E.familySize(p) + 1 > E.vehicleCapacity(env, p)) break;
+      }
+      const list = E.partnerOptions(env, p);
+      const id = await io.choose({
+        player: p, kind: 'partner', title: a.title || (breakup ? 'Wie ontmoet je nu?' : 'Wie ontmoet je?'), text: a.text || (breakup ? 'Kies je nieuwe partner.' : 'Kies je partner. Samen gaan jullie verder.'), allowSkip: !breakup,
+        options: list.map((x) => ({ id: x.id, item: x })),
+      });
+      if (id) {
+        const chosen = list.find((x) => x.id === id);
+        if (breakup) {
+          const old = E.breakUp(p);
+          await io.scene('breakup', { player: p, old, next: chosen });
+        }
+        const partner = E.setPartner(p, chosen, env);
+        io.refresh();
+        await io.notice({ player: p, emoji: '💘', title: `${partner.name} stapt in!`, text: `${partner.name} rijdt vanaf nu met je mee. Trouwen kan bij de kerk.`, minor: true });
+        await mysteryNote(io, p, E.partnerMystery(env, p));
+      }
+      break;
+    }
+
+    case 'wedding': {
+      if (!p.partner) {
+        await runAction(game, io, p, { type: 'partnerChoice', title: 'Je staat alleen bij de kerk', text: 'Zoek snel een partner om mee te trouwen, of loop door.' }, depth);
+        if (!p.partner) {
+          await io.notice({ player: p, emoji: '⛪', title: 'Geen bruiloft', text: 'Zonder partner geen bruiloft. Misschien de volgende keer!', minor: true });
+          break;
+        }
+      }
+      if (p.married) {
+        await io.notice({ player: p, emoji: '💍', title: 'Je bent al getrouwd', text: `${p.name} en ${p.partner.name} zijn al man en vrouw (of iets anders).`, minor: true });
+        break;
+      }
+      await io.scene('wedding', { player: p });
+      const res = E.marry(env, state, p);
+      io.refresh();
+      const guests = res.gifts.length;
+      const giftLine = guests > 1 ? `Je krijgt van alle andere spelers ${eur(res.gifts[0].amount)}.` : `Je krijgt van ${res.gifts[0].from} ${eur(res.gifts[0].amount)}.`;
+      await io.notice({ player: p, emoji: '💍', title: 'Gefeliciteerd!', text: `De bruiloft kostte ${eur(res.cost)}.\n${giftLine}` });
+      if (res.mystery) await mysteryNote(io, p, res.mystery);
+      if (res.loans) await io.notice({ player: p, emoji: '🏦', title: 'De bank springt bij', text: 'De bruiloft kon je niet zelf betalen; de bank leende je geld.' });
+      break;
+    }
+
+    case 'child': {
+      const wanted = E.rollTwins(env, p, a.count); // kans op een twee-eiige tweeling bij een gewone gezinsuitbreiding
+      const room = E.childRoom(env, p);
+      if (room.byRule <= 0) {
+        const r = E.addChildren(env, state, p, wanted);
+        io.refresh();
+        await io.notice({ player: p, emoji: '👨‍👩‍👧‍👦', title: 'Het gezin is compleet', text: `Meer kinderen kunnen er niet bij. Je krijgt ${eur(r.fullBonus)} als bonus.`, minor: true });
+        break;
+      }
+      if (room.byCar <= 0) break; // voertuig vol (of een motor): er gebeurt niets
+      const res = E.addChildren(env, state, p, wanted);
+      if (res.added.length) {
+        await io.scene('baby', { player: p, added: res.added });
+        io.refresh();
+        if (res.added.length > 1) await io.notice({ player: p, emoji: '👶👶', title: `Een tweeling: ${res.added.map((c) => c.name).join(' en ')}!`, text: `Een twee-eiige tweeling: twee kindjes die niet op elkaar lijken, maar wel tegelijk geboren zijn.\nJe gezin bestaat nu uit ${E.familySize(p)} personen.` });
+        else await io.notice({ player: p, emoji: '👶', title: `Welkom, ${res.added[0].name}!`, text: `Je gezin bestaat nu uit ${E.familySize(p)} personen.`, minor: true });
+        await mysteryNote(io, p, res.added.length * env.content.gameRules.mystery.child);
+      }
+      if (res.blocked > 0 && res.added.length) await io.notice({ player: p, emoji: '🍼', title: 'Niet iedereen past', text: 'Er was maar plek voor een deel van de kinderen.', minor: true });
+      break;
+    }
+
+    case 'houseMarket': {
+      const opts = E.houseOptions(env, p);
+      const id = await io.choose({
+        player: p, kind: 'house', title: 'Huizenmarkt', text: p.house ? `Je woont nu in ${p.house.name}. Je oude huis wordt ingeruild voor de verkoopwaarde.` : 'Koop een huis, of kijk gewoon even rond.', allowSkip: true,
+        options: opts.map((o) => ({ id: o.house.id, item: o.house, price: o.price, net: o.net, tradeIn: o.tradeIn, discount: o.discount, disabled: !o.affordable || o.owned, reason: o.reason })),
+      });
+      if (id) {
+        const res = E.buyHouse(env, state, p, id);
+        if (res.ok) {
+          await io.scene('house', { player: p, house: res.house });
+          io.refresh();
+          await io.moneyFx(p, -res.net);
+          await mysteryNote(io, p, res.mystery);
+        } else await io.notice({ player: p, emoji: '❌', title: 'Dat lukt niet', text: res.reason });
+      }
+      break;
+    }
+
+    case 'dealer': {
+      const extra = a.extra || 0;
+      const opts = E.vehicleOptions(env, p, extra);
+      const id = await io.choose({
+        player: p, kind: 'vehicle', title: 'Autohandel', text: a.requireFit ? 'Kies een voertuig waar je hele gezin in past.' : 'Koop een ander voertuig. Je oude wordt ingeruild.', allowSkip: !a.requireFit || !opts.some((o) => o.ok),
+        options: opts.map((o) => ({ id: o.vehicle.id, item: o.vehicle, price: o.price, net: o.net, tradeIn: o.tradeIn, discount: o.discount, disabled: !o.ok, reason: o.reason })),
+      });
+      if (id) {
+        const res = E.buyVehicle(env, state, p, id, extra);
+        if (res.ok) {
+          await io.scene('vehicle', { player: p, vehicle: res.vehicle, previous: res.previous });
+          io.refresh();
+          await io.moneyFx(p, -res.net);
+          await mysteryNote(io, p, res.mystery);
+        } else await io.notice({ player: p, emoji: '❌', title: 'Dat lukt niet', text: res.reason });
+      }
+      break;
+    }
+
+    case 'invest': {
+      const opts = E.investOptions(env, p);
+      const id = await io.choose({
+        player: p, kind: 'investment', title: 'Beleggen', text: 'Zet geld in voor later. De waarde telt mee aan het einde.', allowSkip: true,
+        options: opts.map((o) => ({ id: o.inv.id, item: o.inv, disabled: !o.affordable, reason: o.reason })),
+      });
+      if (id) {
+        const inv = env.content.investments.find((i) => i.id === id);
+        let spin;
+        if (inv.wheel) spin = await spinFor(game, io, p, { purpose: 'invest', label: `Draai voor je ${inv.name}` });
+        const res = E.buyInvestment(env, state, p, id, spin);
+        io.refresh();
+        if (res.ok) {
+          await io.moneyFx(p, -inv.cost);
+          const diff = res.value - inv.cost;
+          await io.notice({ player: p, emoji: inv.emoji, title: `${inv.name}: waarde ${eur(res.value)}`, text: spin != null ? `Je draaide ${spin}. ${diff >= 0 ? 'Winst' : 'Verlies'} van ${eur(diff)} (telt mee aan het einde).` : `Je legde ${eur(inv.cost)} in; het telt aan het einde mee voor ${eur(res.value)}.` });
+        } else await io.notice({ player: p, emoji: '❌', title: 'Dat lukt niet', text: res.reason });
+      }
+      break;
+    }
+
+    case 'moveBy': {
+      if (depth >= MAX_CHAIN) break;
+      if (a.steps > 0) {
+        await io.notice({ player: p, emoji: '➡️', title: `${a.steps} vakjes vooruit`, text: '', minor: true });
+        await moveForward(game, io, p, a.steps, depth + 1);
+      } else if (a.steps < 0) {
+        const path = E.walkBackward(env, p, -a.steps);
+        if (!path.length) { await io.notice({ player: p, emoji: '⬅️', title: 'Terug kan niet', text: 'Je kunt hier niet verder terug.', minor: true }); break; }
+        E.applyBackward(p, path);
+        await io.stepBack(p, path.map((id) => E.spaceOf(env, id)));
+        await resolveLanding(game, io, p, E.spaceOf(env, p.pos), depth + 1);
+      }
+      break;
+    }
+
+    case 'skipTurn':
+      p.skip += a.turns || 1;
+      await io.notice({ player: p, emoji: '😴', title: 'Een beurt overslaan', text: `Je slaat je volgende ${a.turns > 1 ? `${a.turns} beurten` : 'beurt'} over.`, minor: true });
+      break;
+
+    case 'spinForMoney': {
+      const v = await spinFor(game, io, p, { purpose: 'money', label: a.label || 'Draai aan het rad' });
+      const base = Math.max(E.roundMoney(env, v * a.multiplier), env.content.gameRules.moneyStep || 5000) * (a.sign < 0 ? -1 : 1);
+      const pv = E.previewMoney(env, p, base, 'card');
+      await io.showMoney(p, { title: pv.amount >= 0 ? 'Je wint!' : 'Verlies!', text: `Je draaide ${v}.`, amount: pv.amount, note: pv.note, emoji: '🎡' });
+      await applyMoney(game, io, p, pv.amount, pv.amount >= 0 ? 'reward' : 'penalty', 'Rad van fortuin');
+      break;
+    }
+
+    case 'playersPay':
+    case 'payPlayers': {
+      const others = E.activePlayers(state).filter((x) => x.id !== p.id);
+      if (!others.length) { await io.notice({ player: p, emoji: '🙈', title: 'Niemand om mee te delen', text: 'Er zijn geen andere spelers.', minor: true }); break; }
+      others.forEach((o) => {
+        if (a.type === 'playersPay') E.transfer(env, state, o, p, a.amount, 'Cadeau');
+        else E.transfer(env, state, p, o, a.amount, 'Rondje');
+      });
+      io.refresh();
+      await io.moneyFx(p, a.type === 'playersPay' ? a.amount * others.length : -a.amount * others.length);
+      const who = others.length > 1 ? 'alle andere spelers' : others[0].name;
+      await io.notice({ player: p, emoji: a.type === 'playersPay' ? '🎁' : '🍻', title: a.type === 'playersPay' ? 'Cadeaus!' : 'Rondje!', text: a.type === 'playersPay' ? `Je krijgt van ${who} ${eur(a.amount)}.` : `Je betaalt ${who} ${eur(a.amount)}.`, minor: true });
+      break;
+    }
+
+    case 'mystery':
+      await mysteryNote(io, p, E.addMystery(p, a.count));
+      break;
+
+    case 'insurance': {
+      const opts = E.insuranceOptions(env, p);
+      const pct = Math.round(env.content.gameRules.insurance.coverage * 100);
+      const id = await io.choose({
+        player: p, kind: 'insurance', title: 'Verzekeraar', text: `Een verzekering vergoedt ${pct}% van de schade aan je huis of voertuig. Je betaalt eenmalig de premie.`, allowSkip: true,
+        options: opts.map((o) => ({ id: o.kind, item: o, disabled: !o.ok, reason: o.reason })),
+      });
+      if (id) {
+        const res = E.buyInsurance(env, state, p, id);
+        io.refresh();
+        if (res.ok) { await io.moneyFx(p, -res.opt.premium); await io.notice({ player: p, emoji: '🛡️', title: `${res.opt.label} afgesloten`, text: `Schade wordt voor ${pct}% vergoed.`, minor: true }); }
+      }
+      break;
+    }
+
+    case 'duel': {
+      const opps = E.duelOpponents(state, p);
+      const variant = E.pickDuel(env);
+      if (!opps.length || !variant) {
+        await io.notice({ player: p, emoji: '⚔️', title: 'Duel', text: 'Er is niemand om mee te duelleren.', minor: true });
+        break;
+      }
+      const id = await io.choose({
+        player: p, kind: 'opponent', title: 'Duel!', text: `${E.duelTitle(variant)}. Kies je tegenstander.`, allowSkip: false,
+        options: opps.map((o) => ({ id: o.id, item: o })),
+      });
+      const opp = state.players.find((x) => x.id === id) || opps[0];
+      let result = { tie: true };
+      for (let tries = 0; tries < 5 && result.tie; tries += 1) {
+        const ta = await io.spin(p, { purpose: 'duel', label: `${p.name}: draai voor het duel` });
+        const tb = await io.spin(opp, { purpose: 'duel', label: `${opp.name}: draai voor het duel`, marks: [{ n: ta, player: p }] });
+        result = E.resolveDuel(env, state, variant, p, opp, ta, tb);
+        if (result.tie) await io.notice({ player: p, emoji: '⚔️', title: `Gelijkspel: ${ta} en ${tb}`, text: 'Opnieuw draaien!', minor: true });
+        else { io.refresh(); await io.notice({ player: p, emoji: '🏆', title: `${result.winner.name} wint het duel!`, text: `${p.name} draaide ${ta}, ${opp.name} draaide ${tb}.\n${result.lines.join('. ')}.` }); }
+      }
+      io.refresh();
+      break;
+    }
+
+    case 'fork': {
+      const id = await io.choose({
+        player: p, kind: 'fork', title: a.space.title || 'Kies je route', text: a.space.text || '', allowSkip: false,
+        options: a.space.options.map((o) => ({ id: o.target, item: o, label: o.label, sub: o.text })),
+      });
+      p.chosen = id || a.space.options[0].target;
+      io.refresh();
+      break;
+    }
+
+    case 'retire': {
+      if (a.space.casino) {
+        const cfg = env.content.gameRules;
+        const maxStake = E.casinoMaxStake(env, p);
+        let bet = await io.casino({ player: p, picks: cfg.casino.picks, maxStake, wheelMax: cfg.wheelMax });
+        // nooit een ongeldige inzet: precies `picks` verschillende getallen en een inzet binnen de grenzen
+        const picks = [...new Set((bet?.picks || []).map(Number).filter((n) => n >= 1 && n <= cfg.wheelMax))];
+        for (let n = 1; picks.length < cfg.casino.picks && n <= cfg.wheelMax; n += 1) if (!picks.includes(n)) picks.push(n);
+        bet = { picks: picks.slice(0, cfg.casino.picks), stake: Math.max(0, Math.min(maxStake, Math.round(Number(bet?.stake) || 0))) };
+        // jouw karakter staat op de gekozen getallen van het rad (dan hoeven die niet in de tekst te staan)
+        const spin = await spinFor(game, io, p, { purpose: 'casino', label: 'Casino: draai een van jouw getallen', marks: bet.picks.map((n) => ({ n, player: p })) });
+        const res = E.resolveCasino(env, state, p, bet.picks, bet.stake, spin);
+        io.refresh();
+        const net = res.won ? res.gain : -bet.stake + res.bonus;
+        if (net) await io.moneyFx(p, net);
+        await io.notice(res.won
+          ? { player: p, emoji: '🎰', title: 'Jackpot!', text: `Je draaide ${spin}.\nJe krijgt je inzet van ${eur(bet.stake)} terug, nog een keer je inzet én ${eur(res.bonus)} winstbonus.` }
+          : { player: p, emoji: '💸', title: 'Helaas, je inzet is weg', text: `Je draaide ${spin}.\nJe inzet van ${eur(bet.stake)} is verloren.${res.bonus ? `\nTroostprijs: ${eur(res.bonus)}.` : ''}` });
+      }
+      const res = E.retire(env, state, p, a.space);
+      io.refresh();
+      await io.scene('retire', { player: p, space: a.space, result: res });
+      const parts = [`${res.rank}e met pensioen: ${eur(res.order)}`];
+      if (res.extra) parts.push(`${a.space.title}: ${eur(res.extra)}`);
+      if (res.perk) parts.push(`Voordeel: ${eur(res.perk)}`);
+      await io.notice({ player: p, emoji: '🌴', title: `${p.name} gaat met pensioen!`, text: parts.join('\n') });
+      break;
+    }
+
+    default:
+      break;
+  }
+}
+
+async function mysteryNote(io, p, k) {
+  if (!k) return;
+  io.refresh();
+  if (k < 0) {
+    const n = -k;
+    await io.notice({ player: p, emoji: 'levenspech-card', title: n === 1 ? 'Je levert een onbekende kaart in' : `Je levert ${n} onbekende kaarten in`, text: 'Je nieuwe huis is kleiner dan je vorige: je houdt het verschil in kaarten niet.', minor: true });
+    return;
+  }
+  await io.notice({ player: p, emoji: 'levenspech-card', title: k === 1 ? 'Je krijgt een onbekende kaart!' : `Je krijgt ${k} onbekende kaarten!`, text: 'Pas aan het einde van het spel zie je wat erop staat.', minor: true });
+}

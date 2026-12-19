@@ -16,7 +16,7 @@
   file header for exactly how, and ACTION-EXPANSION-PLAN.md for how
   to deploy it.
 
-  Sibling of recepten.html (TheMealDB, English) — kept as a separate
+  Sibling of recepten-website.html (TheMealDB, English) — kept as a separate
   page + Worker rather than replacing it, since ah.nl blocking
   Cloudflare's IPs is intermittent/unofficial and could change either
   way. This page intentionally reuses recepten.css and the same
@@ -32,7 +32,7 @@
   <meta name="description" content="Albert Heijn / Allerhande recepten zoeken op soort gerecht, met aantal personen en favorieten.">
   <meta name="theme-color" content="#F5F5F5">
 
-  <title>AH-Recepten</title>
+  <title>Recepten-AH</title>
 
   <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
 
@@ -41,7 +41,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
 
   <link rel="stylesheet" href="assets/css/main.css">
-  <link rel="stylesheet" href="assets/css/pages/recepten.css">
+  <link rel="stylesheet" href="assets/css/recepten/recepten.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Ga naar inhoud</a>
@@ -57,12 +57,12 @@
   <main id="main">
     <section id="hero" class="hero">
       <div class="container">
-        <h1>🍳 AH-Recepten</h1>
+        <h1>🍳 Recepten-AH</h1>
         <p>Allerhande recepten van Albert Heijn, op soort gerecht — met aantal personen en favorieten.</p>
       </div>
     </section>
 
-    <!-- Deliberately a DIFFERENT id than recepten.html's "receptenApp":
+    <!-- Deliberately a DIFFERENT id than recepten-website.html's "receptenApp":
          both pages' init functions run on every page (main.js calls
          every safeInit() unconditionally, relying on "root element not
          found -> no-op" as the per-page guard, see main.js) — reusing
@@ -154,7 +154,7 @@
                render). -->
           <div class="rpt-modal-meta-row">
             <div id="reptModalMeta" class="rpt-modal-meta"></div>
-            <button type="button" id="reptModalFavorite" class="rpt-favorite-btn" aria-pressed="false" aria-label="Toevoegen aan favorieten">🤍</button>
+            <button type="button" id="reptModalFavorite" class="rpt-favorite-btn" aria-pressed="false" aria-label="Toevoegen aan favorieten"><svg class="rpt-heart-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>
           </div>
 
           <div class="rpt-modal-servings">

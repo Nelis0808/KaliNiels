@@ -22,7 +22,7 @@
 //      as they run — see the note below for why that's fine here.
 //
 // NOTE ON DATA: hiding the content client-side does not, by itself,
-// stop the underlying JSON (assets/data/travel-countries.json,
+// stop the underlying JSON (assets/data/reizen/travel-countries.json,
 // world-map.json, countries/<ISO>.json) from being requested — those
 // are static files with no secrets in them (country names, borders,
 // city names), same trust level as the rest of the static site. The

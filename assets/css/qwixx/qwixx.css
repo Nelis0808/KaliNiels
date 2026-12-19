@@ -1,0 +1,981 @@
+/* =============================================================
+   PAGE: QWIXX (games/qwixx.html)
+   Scorekaarten zijn volledig in HTML/CSS nagebouwd: de kaartkleur
+   komt uit de custom property --pc (per speler), de rijkleuren uit
+   --rc / --rl / --rd / --ri (per rij). Zie qwixx.js voor de markup.
+   ============================================================= */
+
+/* =============================================================
+   GELE DOBBELSTEEN — KLEUR VAN DE STIPPEN
+   -------------------------------------------------------------
+   Wil je de stippen op de gele dobbelsteen een andere kleur geven?
+   Pas dan alleen de waarde hieronder aan (een hex-kleur zoals
+   #ffffff, #fff, of bijvoorbeeld #2b2b2b voor donkergrijs).
+   De andere dobbelstenen blijven ongewijzigd (zie .qx-die--yellow
+   verderop, daar wordt deze variabele gebruikt).
+
+   Wit op geel heeft van zichzelf weinig contrast. Daarom krijgen de
+   witte stippen een zachte donkere schaduw zodat ze goed leesbaar
+   blijven. De sterkte van die schaduw regel je met
+   --yellow-dice-dot-shadow (0 = geen schaduw, 1 = sterk).
+   ============================================================= */
+:root {
+  /* YELLOW DICE DOT COLOR
+     Change this value if you want to adjust the dot color. */
+  --yellow-dice-dot-color: #ffffff;
+
+  /* YELLOW DICE DOT SHADOW (0 = off, 1 = strong).
+     Keeps white dots readable on the yellow die. */
+  --yellow-dice-dot-shadow: 0.45;
+}
+
+/* De kaart heeft meer breedte nodig dan de smalle gamekolom van de andere games. */
+#qxApp {
+  width: min(96%, 940px);
+  margin-inline: auto;
+  text-align: center;
+  position: relative;
+}
+
+/* == STARTSCHERM == */
+.qx-setup {
+  background: var(--color-surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-6) var(--space-5);
+  max-width: 620px;
+  margin-inline: auto;
+}
+.qx-setup-title { margin-bottom: var(--space-4); }
+.qx-setup-hint { margin: calc(-1 * var(--space-3)) auto var(--space-5); font-size: var(--fs-sm); }
+
+.qx-count {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+}
+.qx-count .btn[aria-pressed='true'] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-white);
+}
+
+.qx-player-form {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+.qx-player-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  border-left: 6px solid var(--pc);
+  background: var(--color-bg);
+  text-align: left;
+}
+.qx-player-label {
+  min-width: 5.2rem;
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.qx-name-input {
+  min-width: 0;
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+.qx-swatches { display: flex; gap: var(--space-2); }
+.qx-swatch {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  background: var(--sw);
+  color: #fff;
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.qx-swatch[data-swatch='yellow'] { color: #3A2F00; }
+.qx-swatch:hover { transform: scale(1.1); }
+.qx-swatch.is-selected { border-color: var(--color-text); transform: scale(1.1); }
+
+.qx-rules {
+  margin-top: var(--space-5);
+  text-align: left;
+  font-size: var(--fs-sm);
+}
+.qx-rules summary { cursor: pointer; font-weight: 700; color: var(--color-primary); }
+.qx-rules ul { margin: var(--space-3) 0 0; padding-left: 1.2rem; display: grid; gap: var(--space-2); color: var(--color-text-muted); }
+
+/* Geen verspringende scrollbalk (de pagina wordt langer/korter tijdens het spel). */
+html { scrollbar-gutter: stable; }
+
+.qx-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--pc);
+  display: inline-block;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+  flex: none;
+}
+
+/* == DOBBELVLAK + DOBBELSTENEN ==
+   Elk .qx-die is een vaste "slot" (altijd even groot) met daarin een canvas waarin de steen
+   (een echte afgeronde kubus met belichting) door WebGL wordt getekend: zie qwixx.js, sectie
+   "Dobbelsteen (WebGL)". De worp zelf (stuiteren + schaduw) is een lichte CSS-animatie. */
+.qx-dice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-height: 140px;
+  padding: 38px 70px;
+  margin-bottom: var(--space-4);
+  border-radius: var(--radius);
+  background: radial-gradient(ellipse at center, #2f7d4f 0%, #1f5c39 100%); /* dobbelfilt */
+  box-shadow: var(--shadow-sm), inset 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+.qx-dice-row {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: clamp(5px, 1.8vw, 16px);
+  width: 100%;
+  min-height: clamp(30px, 9vw, 64px);
+}
+.qx-dice-row .qx-die { --ds: clamp(30px, 9vw, 64px); }
+
+.qx-die {
+  --ds: clamp(38px, 11.4vw, 68px);
+  --die-bg: #FBFBFB;   /* kleur van de steen en van de stippen: worden door qwixx.js uitgelezen voor de WebGL-renderer */
+  --pip: #1d1d1d;
+  --pip-shadow: 0;     /* schaduw onder de stippen: standaard uit, alleen de gele steen zet dit aan (zie hierboven) */
+  position: relative;
+  flex: none;
+  width: var(--ds);
+  height: var(--ds);
+  z-index: 1;
+}
+.qx-die--big { --ds: clamp(52px, 15vw, 88px); }
+.qx-die--mini { --ds: 22px; }
+.qx-die--white  { --die-bg: #FBFBFB; --pip: #1d1d1d; }
+.qx-die--red    { --die-bg: #DD0203; --pip: #fff; }
+.qx-die--yellow { --die-bg: #FBCA05; --pip: var(--yellow-dice-dot-color, #ffffff); --pip-shadow: var(--yellow-dice-dot-shadow, 0.45); }
+.qx-die--green  { --die-bg: #349A03; --pip: #fff; }
+.qx-die--blue   { --die-bg: #346898; --pip: #fff; }
+
+/* .qx-air is het stukje dat door de lucht stuitert (alleen transform: goedkoop, op de GPU);
+   de steen zelf (afgeronde kubus met schaduw op de randen) wordt in de canvas getekend. */
+.qx-air {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+/* De canvas is groter dan de steen (180%), zodat een draaiende hoek nooit wordt afgekapt. */
+.qx-dcv {
+  position: absolute;
+  left: -40%;
+  top: -40%;
+  width: 180%;
+  height: 180%;
+  pointer-events: none;
+}
+
+.qx-shadow {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: calc(var(--ds) * -0.1);
+  height: calc(var(--ds) * 0.16);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  filter: blur(3px);
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+.qx-die.is-pending::after {
+  content: '🔒';
+  position: absolute;
+  top: -12px;
+  right: -8px;
+  font-size: 1.1rem;
+  animation: qx-pulse-pop 1.2s ease-in-out infinite;
+}
+.qx-die.is-gone { display: none; }
+
+/* Dobbelsteen verdwijnt als de kleur gesloten wordt */
+.qx-die.qx-die-fly { animation: qx-die-fly 1s ease-in forwards; }
+@keyframes qx-die-fly {
+  0%   { opacity: 1; transform: translateY(0) rotate(0) scale(1); }
+  25%  { transform: translateY(8px) rotate(-8deg) scale(1.08); }
+  100% { opacity: 0; transform: translateY(-110px) rotate(260deg) scale(0.2); }
+}
+@keyframes qx-pulse-pop {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.25); }
+}
+
+/* Kolom rechts in het dobbelvlak: "Gesloten" + 4 plekjes voor gesloten dobbelstenen */
+.qx-closed-col {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.qx-closed-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.12;
+  color: rgba(255, 255, 255, 0.92);
+}
+.qx-slots { display: grid; gap: 5px; }
+.qx-slot {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed rgba(255, 255, 255, 0.8);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sc) 85%, #0b2c18);
+}
+.qx-slot:has(.qx-die) { border-style: solid; background: color-mix(in srgb, var(--sc) 55%, #0b2c18); }
+.qx-die.is-landing { animation: qx-land 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+@keyframes qx-land {
+  from { transform: scale(1.9) rotate(-25deg); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+.qx-die.is-pending::after {
+  content: '🔒';
+  position: absolute;
+  top: -12px;
+  right: -8px;
+  font-size: 1.1rem;
+  animation: qx-pulse-pop 1.2s ease-in-out infinite;
+}
+.qx-die.is-gone { display: none; }
+
+/* Dobbelsteen verdwijnt als de kleur gesloten wordt */
+.qx-die.qx-die-fly { animation: qx-die-fly 1s ease-in forwards; }
+@keyframes qx-die-fly {
+  0%   { opacity: 1; transform: translateY(0) rotate(0) scale(1); }
+  25%  { transform: translateY(8px) rotate(-8deg) scale(1.08); }
+  100% { opacity: 0; transform: translateY(-110px) rotate(260deg) scale(0.2); }
+}
+@keyframes qx-pulse-pop {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.25); }
+}
+
+/* == ONDER DE KAART: "Volgende ronde" + vaste plek voor een melding ==
+   De melding-ruimte is altijd gereserveerd, zodat er niets verspringt als er
+   een waarschuwing verschijnt of verdwijnt. */
+.qx-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-3); }
+.qx-btn-warn { border-color: #d98200; color: #a35f00; }
+:root[data-theme='dark'] .qx-btn-warn { color: #ffb74d; border-color: #ffb74d; }
+/* Alle knoppen onder de kaart en in het dobbelvlak hebben dezelfde vaste hoogte,
+   ook als de variant (primary/outline) of de rand verschilt: er verspringt niets. */
+/* "Volgende ronde" boven de kaart: de knop heeft altijd dezelfde breedte en hoogte,
+   ook als de tekst erin wisselt. */
+.qx-after { display: flex; justify-content: center; margin: 0 0 var(--space-5); }
+.qx-next-btn.qx-btn-grey {
+  /* Ziet eruit als een uitgeschakelde knop, maar is klikbaar (brengt je naar de kaart van de gooiende speler) */
+  opacity: 0.35;
+  filter: grayscale(1);
+  box-shadow: none;
+  cursor: pointer;
+}
+.qx-next-btn.qx-btn-grey:hover { opacity: 0.5; transform: none; }
+.qx-next-btn {
+  width: min(100%, 520px);
+  height: 60px;
+  padding: 0 var(--space-4);
+  white-space: normal;
+  line-height: 1.2;
+  font-size: var(--fs-sm);
+}
+
+/* == STARTWORP == */
+.qx-rolloff-card {
+  padding: var(--space-6) var(--space-5);
+  margin-bottom: var(--space-5);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  border-top: 4px solid var(--color-primary);
+}
+.qx-rolloff-title { margin-bottom: var(--space-2); }
+.qx-rolloff-text { margin-inline: auto; font-size: var(--fs-sm); }
+.qx-ro-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-5) 0 var(--space-3);
+}
+.qx-ro-player {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: var(--space-4) var(--space-2);
+  border: 3px solid var(--pc);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, opacity 0.25s ease;
+}
+.qx-ro-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.qx-ro-note { font-size: 0.78rem; font-weight: 700; color: var(--color-text-muted); min-height: 2.2em; display: grid; place-items: center; }
+.qx-ro-player.is-tied { box-shadow: 0 0 0 4px rgba(255, 193, 7, 0.65); }
+.qx-ro-player.is-out { opacity: 0.4; }
+.qx-ro-player.is-winner {
+  transform: scale(1.05);
+  box-shadow: var(--shadow-lg);
+  background: rgba(255, 193, 7, 0.16);
+}
+.qx-ro-player.is-winner .qx-ro-note { color: var(--color-text); }
+.qx-ro-msg { margin: 0 auto var(--space-2); font-weight: 700; min-height: 1.5em; }
+
+/* == WAARSCHUWING BOVEN "VOLGENDE RONDE" == */
+.qx-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: var(--space-4) auto 0;
+  max-width: 640px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  border-left: 6px solid #E08A00;
+  background: #FFF1D6;
+  color: #5A3500;
+  text-align: left;
+  font-size: var(--fs-sm);
+  animation: qx-warning-in 0.35s ease-out;
+}
+.qx-warning strong { display: block; font-size: var(--fs-base); margin-bottom: 2px; }
+.qx-warning-icon { font-size: 1.6rem; line-height: 1; }
+:root[data-theme='dark'] .qx-warning { background: rgba(224, 138, 0, 0.18); color: var(--color-text); }
+@keyframes qx-warning-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* == SPELERSTABS (kleine kaarten) ==
+   Omlijsting = kleur van de speler. De geselecteerde kaart wordt groter met
+   schaduw, net als .card:hover elders op de site. */
+.qx-tabs {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  padding-top: var(--space-2);
+}
+.qx-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 4px solid var(--pc);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
+}
+.qx-tab:hover:not(.is-selected) { transform: scale(1.02); }
+.qx-tab.is-selected {
+  transform: scale(1.05);
+  box-shadow: var(--shadow-lg);
+  background: color-mix(in srgb, var(--pc) 12%, var(--color-surface));
+  position: relative;
+  z-index: 2;
+}
+.qx-tab-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-weight: 700; }
+.qx-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qx-tab-score {
+  min-width: 2rem;
+  padding: 0 0.45rem;
+  border-radius: var(--radius-full);
+  background: rgba(0, 0, 0, 0.1);
+  text-align: center;
+  font-size: var(--fs-sm);
+}
+.qx-mini { display: grid; gap: 2px; }
+.qx-mini-row {
+  display: grid;
+  grid-template-columns: repeat(11, 1fr);
+  gap: 2px;
+  padding: 2px;
+  border-radius: 4px;
+  background: var(--rc);
+}
+.qx-mini-row i { height: 5px; border-radius: 2px; background: var(--rl); }
+.qx-mini-row i.on { background: var(--rt); }
+/* Grijs = deze speler kan dit vakje nog aankruisen (alleen bij niet-geselecteerde kaarten) */
+.qx-mini-row i.can { background: #8A9099; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3); }
+.qx-tab-badge { font-size: 0.72rem; font-weight: 700; min-height: 1em; }
+.qx-tab.is-active:not(.is-selected) .qx-tab-badge { color: var(--color-primary); }
+
+/* == DE SCOREKAART ==
+   Nagebouwd naar de officiële kaart. Alle maten zijn in "u": 1u = 1/2048 van de
+   kaartbreedte (de breedte van de bronafbeelding), zodat de verhoudingen overal
+   kloppen. De omlijsting van de kaart heeft de kleur van de speler. */
+.qx-stage { perspective: 1000px; margin-top: var(--space-2); }
+.qx-card-wrap { position: relative; text-align: left; }
+.qx-card-wrap.qx-swap-in { animation: qx-swap 0.38s cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes qx-swap {
+  from { opacity: 0; transform: translateX(var(--from, 40px)) scale(0.95); }
+  to { opacity: 1; transform: none; }
+}
+
+.qx-card-tag {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--space-3);
+  width: fit-content;
+  margin: 0 auto -2px;
+  padding: 6px 18px 5px;
+  border-radius: 14px 14px 0 0;
+  background: var(--pc);
+  color: var(--pc-ink);
+  font-weight: 800;
+}
+.qx-card-tag small { font-weight: 700; opacity: 0.9; }
+
+.qx-card {
+  container-type: inline-size;
+  border: 8px solid var(--pc);
+  border-radius: 22px;
+  overflow: hidden;
+  background: #DADADA;
+  color: #222;
+  box-shadow: var(--shadow-lg);
+}
+
+.qx-sheet {
+  --u: calc(100cqw / 2048);
+  position: relative;
+  background: linear-gradient(#D9DADA, #DCDCDE);
+}
+
+.qx-rows {
+  --lh: max(11px, calc(var(--u) * 40));   /* hoogte van het label "Minstens 5" */
+  --ft: max(2px, calc(var(--u) * 5));     /* afstand bovenkant kader */
+  --fb: max(2px, calc(var(--u) * 6));     /* dikte kader */
+  position: relative;
+  display: grid;
+  gap: calc(var(--u) * 13);
+  /* Ruimte boven de eerste band: kader + label + een stukje lucht, zodat het label nooit over de band valt */
+  --pt: calc(var(--ft) + var(--fb) + var(--lh) + max(5px, calc(var(--u) * 14)));   /* ruimte boven de eerste band */
+  padding: var(--pt) 0 calc(var(--u) * 6);
+}
+.qx-row { position: relative; padding-left: calc(var(--u) * 33); }
+.qx-arrow {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  z-index: 2;
+  width: calc(var(--u) * 70);
+  height: calc(var(--u) * 66);
+  transform: translateY(-50%);
+  background: #000;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.qx-band {
+  display: flex;
+  align-items: center;
+  height: calc(var(--u) * 180);
+  margin-right: calc(var(--u) * 63);
+  padding: 0 calc(var(--u) * 25) 0 calc(var(--u) * 64);
+  background: var(--band);
+  transition: opacity 0.5s ease, filter 0.5s ease;
+}
+.qx-row.is-closed-row .qx-band { opacity: 0.6; filter: saturate(0.5); }
+.qx-row.is-owner-row .qx-band { opacity: 0.92; }
+.qx-row.is-closing .qx-band { animation: qx-row-flash 1.1s ease-out; }
+@keyframes qx-row-flash {
+  0%, 30% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+  40% { box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.9); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+}
+
+/* Donker spoor met de 11 vakjes (zoals op de kaart) */
+.qx-track {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: calc(var(--u) * 7);
+  padding: calc(var(--u) * 3);
+  border: calc(var(--u) * 7) solid var(--track);
+  /* Concentrisch met de vakjes: buitenste radius = binnenste radius (32u) + rand (7u) + padding (3u) */
+  border-radius: calc(var(--u) * 42);
+  background: var(--track);
+  box-sizing: border-box;
+}
+.qx-link {
+  flex: none;
+  width: calc(var(--u) * 22);
+  height: calc(var(--u) * 20);
+  background: var(--track);
+}
+
+/* Eén vakje */
+.qx-cell {
+  position: relative;
+  height: calc(var(--u) * 142);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--u) * 32);
+  background: var(--cell);
+  color: var(--num);
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: max(9px, calc(var(--u) * 112));
+  letter-spacing: -0.04em;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: inset 0 calc(var(--u) * -5) 0 rgba(0, 0, 0, 0.08);
+  transition: transform 0.15s ease, opacity 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+.qx-cell:focus-visible { outline: 3px solid #191970; outline-offset: 1px; z-index: 3; }
+.qx-cell.is-crossed { cursor: default; }
+.qx-cell.is-crossed .qx-num { opacity: 0.35; }
+.qx-cell.is-turn { cursor: pointer; }
+/* Voorlopige kruisjes (nog niet bevestigd met "Volgende ronde") zijn rood, daarna zwart */
+.qx-cell.is-turn .qx-x path,
+.qx-lock.is-turn-lock .qx-x path { stroke: #E00000; }
+.qx-cell:disabled { cursor: default; }
+
+.qx-cell.is-blocked {
+  cursor: not-allowed;
+  opacity: 0.45;
+  background-image: repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.2) 0 3px, transparent 3px 8px);
+}
+.qx-cell.is-need5 { opacity: 0.8; }
+.qx-cell.is-need5-hit { cursor: pointer; }
+
+/* Geldige vakjes lichten op */
+.qx-cell.is-valid {
+  animation: qx-valid 1.3s ease-in-out infinite;
+  background: #fff;
+  transform: scale(1.06);
+  z-index: 1;
+}
+.qx-cell.is-valid:hover { transform: scale(1.15); }
+@keyframes qx-valid {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9); }
+  50% { box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.95), 0 0 14px 6px rgba(255, 255, 255, 0.85); }
+}
+
+/* Kruisje tekenen / weghalen */
+.qx-x {
+  position: absolute;
+  inset: 8%;
+  width: 84%;
+  height: 84%;
+  pointer-events: none;
+  overflow: visible;
+}
+.qx-x path {
+  fill: none;
+  stroke: #151515;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.qx-cell.is-new .qx-x path:nth-child(1) { animation: qx-draw 0.22s ease-out both; }
+.qx-cell.is-new .qx-x path:nth-child(2) { animation: qx-draw 0.22s ease-out 0.16s both; }
+.qx-fail.is-new .qx-x path:nth-child(1) { animation: qx-draw 0.3s ease-out 0.2s both; }
+.qx-fail.is-new .qx-x path:nth-child(2) { animation: qx-draw 0.3s ease-out 0.45s both; }
+@keyframes qx-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.qx-cell.is-new { animation: qx-stamp 0.3s ease-out; }
+@keyframes qx-stamp { 0% { transform: scale(0.8); } 55% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.qx-cell.is-unmarking .qx-x { animation: qx-erase 0.22s ease-in forwards; }
+@keyframes qx-erase { to { opacity: 0; transform: scale(0.4) rotate(40deg); } }
+
+/* Slotje */
+.qx-lock {
+  position: relative;
+  flex: none;
+  width: calc(var(--u) * 112);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: calc(var(--u) * 7) solid var(--track);
+  border-radius: 50%;
+  background: var(--cell);
+  color: var(--track);
+  box-sizing: border-box;
+}
+.qx-lock-svg { width: 64%; height: 64%; overflow: visible; }
+.qx-shackle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: 100% 100%;
+  transform: translateY(-3.2px) rotate(22deg);
+  transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.qx-lock-body { fill: currentColor; }
+.qx-keyhole { fill: var(--cell); }
+.qx-lock.is-closed .qx-shackle { transform: none; }
+.qx-lock.is-closed:not(.is-owner) { opacity: 0.6; }
+.qx-lock.is-owner { background: #fff; box-shadow: 0 0 0 max(2px, calc(var(--u) * 7)) #191970; }
+.qx-lock.is-owner .qx-x { opacity: 0.7; }
+.qx-lock.is-owner .qx-x path { stroke-width: 2.8; }
+.qx-lock.is-pending { animation: qx-pulse-pop 1.1s ease-in-out infinite; }
+.qx-lock.is-slam { animation: qx-slam 0.9s ease-out; }
+.qx-lock.is-slam .qx-shackle { animation: qx-shackle-snap 0.9s ease-out; }
+@keyframes qx-slam {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.5) rotate(-10deg); }
+  55% { transform: scale(0.88) rotate(4deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes qx-shackle-snap {
+  0%, 25% { transform: translateY(-3.2px) rotate(22deg); }
+  55% { transform: translateY(1px); }
+  100% { transform: none; }
+}
+
+/* Kader "Minstens 5" om de laatste kolom */
+/* Label boven de laatste kolom */
+.qx-minlabel {
+  position: absolute;
+  /* Verticaal precies in het midden tussen de omlijsting van de kaart en de bovenkant van de band */
+  top: calc((var(--pt) - var(--lh)) / 2);
+  left: calc(var(--u) * 1664.5);
+  width: calc(var(--u) * 320.5);
+  text-align: center;
+  font-weight: 700;
+  font-size: max(9px, calc(var(--u) * 33));
+  line-height: var(--lh);
+  color: #333;
+  white-space: nowrap;
+}
+
+/* Off-limit zone: zolang er minder dan 5 kruisjes in de rij staan liggen het laatste getal
+   en het slotje onder een grijs, transparant vlak met donkerdere diagonale strepen.
+   De linkerkant ligt tussen het voorlaatste en het laatste vakje, de rechterkant loopt
+   tot de rand van de band. Klikken gaat er gewoon doorheen. */
+.qx-band { position: relative; }
+.qx-lockzone {
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--u) * 1631.5);
+  right: 0;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(135deg,
+      rgba(20, 24, 34, 0.42) 0 max(2px, calc(var(--u) * 9)),
+      rgba(20, 24, 34, 0) max(2px, calc(var(--u) * 9)) max(7px, calc(var(--u) * 26))),
+    rgba(120, 124, 136, 0.38);
+}
+
+/* Onderkant: puntentabel + mislukte worpen + totaal */
+.qx-bottom { font-size: max(11px, calc(var(--u) * 42)); }
+.qx-upper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(var(--u) * 40);
+  padding: calc(var(--u) * 24) calc(var(--u) * 40);
+}
+.qx-markers { display: flex; align-items: center; gap: calc(var(--u) * 14); min-width: 0; }
+.qx-markers-label {
+  flex: none;
+  display: grid;
+  gap: calc(var(--u) * 28);
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: left;
+}
+.qx-markers-grid {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: calc(var(--u) * 12);
+}
+.qx-marker {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  text-align: center;
+  border: max(2px, calc(var(--u) * 6)) solid #4B4D4D;
+  border-radius: calc(var(--u) * 30);
+  background: #fff;
+  font-weight: 800;
+  font-size: max(9px, calc(var(--u) * 52));
+  line-height: 1.25;
+  overflow: hidden;
+}
+.qx-marker span:first-child { border-bottom: max(1px, calc(var(--u) * 4)) solid #4B4D4D; }
+
+.qx-fails { display: grid; gap: calc(var(--u) * 10); justify-items: center; text-align: center; }
+.qx-fails-label { font-weight: 700; font-size: max(10px, calc(var(--u) * 38)); white-space: nowrap; }
+.qx-fail-boxes { display: inline-flex; gap: calc(var(--u) * 14); }
+.qx-fail {
+  position: relative;
+  width: max(26px, calc(var(--u) * 80));
+  aspect-ratio: 1;
+  border: max(2px, calc(var(--u) * 6)) solid #4B4D4D;
+  border-radius: 28%;
+  display: grid;
+  place-items: center;
+  background: #fff;
+}
+button.qx-fail { padding: 0; font: inherit; cursor: default; transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease; }
+/* Het volgende −5-vakje is voor de gooiende speler klikbaar: lichtjes ingekleurd en iets groter */
+.qx-fail.is-pick {
+  cursor: pointer;
+  background: #FFEFD0;
+  border-color: #D98200;
+  transform: scale(1.1);
+  box-shadow: 0 2px 8px rgba(217, 130, 0, 0.35);
+}
+.qx-fail.is-pick:hover { transform: scale(1.18); }
+.qx-fail.is-turn { background: #FFF6F4; cursor: pointer; }
+.qx-fail.is-turn .qx-x path { stroke: #E00000; }
+.qx-fail.is-turn .qx-fail-pen { opacity: 0.3; }
+.qx-fail.is-end {
+  background: conic-gradient(#BDBDBD 25%, #fff 0 50%, #BDBDBD 0 75%, #fff 0) 0 0 / 12px 12px;
+}
+.qx-fail-pen { font-weight: 800; font-size: max(9px, calc(var(--u) * 34)); color: #b3261e; opacity: 0.8; }
+.qx-fail.is-hit .qx-fail-pen { opacity: 0.3; }
+.qx-fail.is-new { animation: qx-fail-shake 0.7s ease-out; }
+@keyframes qx-fail-shake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-6px) rotate(-4deg); }
+  35% { transform: translateX(6px) rotate(4deg); }
+  55% { transform: translateX(-4px); }
+  75% { transform: translateX(3px); }
+}
+
+.qx-lower {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: calc(var(--u) * 24) calc(var(--u) * 40);
+  padding: calc(var(--u) * 30) calc(var(--u) * 40);
+  background: #ABAAAC;
+}
+.qx-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(var(--u) * 24); min-width: 0; }
+.qx-total-label { font-weight: 800; font-size: max(13px, calc(var(--u) * 58)); }
+.qx-total-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(var(--u) * 14); }
+.qx-total-line b { font-size: max(14px, calc(var(--u) * 70)); color: #6a6a6c; line-height: 1; }
+.qx-tbox {
+  min-width: max(40px, calc(var(--u) * 150));
+  height: max(32px, calc(var(--u) * 106));
+  padding: 0 calc(var(--u) * 14);
+  display: grid;
+  place-items: center;
+  border: max(3px, calc(var(--u) * 11)) solid #777;
+  border-radius: calc(var(--u) * 30);
+  background: #fff;
+  font-weight: 800;
+  font-size: max(14px, calc(var(--u) * 62));
+  line-height: 1;
+  color: #222;
+}
+.qx-tbox--red { border-color: #DD0203; }
+.qx-tbox--yellow { border-color: #FBCA05; }
+.qx-tbox--green { border-color: #349A03; }
+.qx-tbox--blue { border-color: #346898; }
+.qx-tbox--minus { border-color: #777; }
+.qx-tbox--sum { border-color: #000; min-width: max(56px, calc(var(--u) * 280)); font-size: max(17px, calc(var(--u) * 78)); }
+.qx-endnote { margin: 0; max-width: none; text-align: center; font-size: max(10px, calc(var(--u) * 36)); color: #2b2b2b; font-weight: 600; }
+.qx-endbox {
+  display: inline-block;
+  vertical-align: middle;
+  width: 1.1em;
+  height: 1.1em;
+  border: 2px solid #4B4D4D;
+  border-radius: 28%;
+  background: conic-gradient(#BDBDBD 25%, #fff 0 50%, #BDBDBD 0 75%, #fff 0) 0 0 / 8px 8px;
+}
+
+/* Smalle kaarten (telefoon): onderkant vloeiend laten omlopen met leesbare tekst */
+@container (max-width: 640px) {
+  .qx-upper { grid-template-columns: 1fr; padding: 10px 10px 8px; gap: 10px; }
+  .qx-markers { flex-direction: column; align-items: stretch; }
+  .qx-markers-label { grid-auto-flow: column; justify-content: flex-start; gap: 12px; }
+  .qx-markers-label span:first-child::after { content: ' →'; }
+  .qx-markers-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .qx-marker { font-size: 11px; border-width: 2px; border-radius: 7px; }
+  .qx-fails { justify-items: center; }
+  .qx-fail { width: 30px; }
+  .qx-lower { padding: 10px; }
+}
+
+/* De wissel van kaart + passieve kaarten */
+.qx-card.is-static { opacity: 0.98; }
+
+/* == MELDING (toast) == */
+.qx-toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-5);
+  z-index: var(--z-overlay);
+  max-width: min(92vw, 520px);
+  padding: 0.8rem 1.1rem;
+  border-radius: var(--radius-sm);
+  background: #1f2a44;
+  color: #fff;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 20px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.qx-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.qx-toast.is-warn { background: #8a4b00; }
+/* Korte melding die op één regel moet passen */
+.qx-toast.is-wide {
+  width: max-content;
+  max-width: 94vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* == POPUPS (bevestiging en duel) == */
+.qx-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  overflow-y: auto;
+  background: rgba(15, 20, 35, 0.62);
+  animation: qx-modal-in 0.2s ease-out;
+}
+@keyframes qx-modal-in { from { opacity: 0; } to { opacity: 1; } }
+.qx-modal-dialog { width: min(100%, 680px); margin: auto; }
+.qx-modal .qx-rolloff-card { margin-bottom: 0; box-shadow: var(--shadow-lg); }
+.qx-confirm {
+  padding: var(--space-5);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  border-top: 4px solid #E08A00;
+}
+.qx-confirm-title { margin-bottom: var(--space-3); }
+.qx-confirm-line { margin: 0 auto var(--space-3); }
+
+/* == EINDSCHERM == */
+.qx-end { margin-bottom: var(--space-5); }
+.qx-end-card {
+  padding: var(--space-6) var(--space-5);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: var(--shadow);
+  border-top: 5px solid #FFC107;
+}
+.qx-trophy {
+  font-size: 4.5rem;
+  line-height: 1;
+  display: inline-block;
+  animation: qx-trophy 1.6s ease-in-out infinite;
+  filter: drop-shadow(0 6px 10px rgba(255, 193, 7, 0.5));
+}
+@keyframes qx-trophy {
+  0%, 100% { transform: translateY(0) rotate(-6deg) scale(1); }
+  50% { transform: translateY(-14px) rotate(6deg) scale(1.1); }
+}
+.qx-end-title { margin: var(--space-2) 0; }
+.qx-end-reason, .qx-end-hint { margin-inline: auto; font-size: var(--fs-sm); }
+.qx-end-scroll { overflow-x: auto; margin: var(--space-4) 0; }
+.qx-end-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); min-width: 520px; }
+.qx-end-table th, .qx-end-table td { padding: 0.6rem 0.5rem; text-align: center; border-bottom: 1px solid var(--color-border); }
+.qx-end-table thead th { font-size: 0.8rem; color: var(--color-text-muted); }
+.qx-end-table tbody th { text-align: left; white-space: nowrap; }
+.qx-th-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--cc); margin-right: 5px; }
+.qx-end-pts { display: block; font-weight: 800; font-size: 1.05rem; color: var(--color-text); }
+.qx-end-table small { color: var(--color-text-muted); }
+.qx-end-minus .qx-end-pts { color: #b3261e; }
+.qx-end-total { font-family: var(--font-display); font-weight: 700; font-size: 1.4rem; color: var(--color-primary); }
+.qx-end-table tr.is-winner { background: rgba(255, 193, 7, 0.16); }
+.qx-end-table tr.is-winner th { font-weight: 800; }
+
+.qx-confetti {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 990;
+  display: none;
+}
+.qx-confetti.is-on { display: block; }
+
+/* == KLEINE SCHERMEN == */
+@media (max-width: 520px) {
+  .qx-player-row { grid-template-columns: 1fr; }
+  .qx-swatches { justify-content: flex-start; }
+  .qx-tabs { gap: var(--space-2); }
+  .qx-tab { padding: var(--space-2); border-width: 3px; }
+  .qx-tab-top { flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; }
+  .qx-tab-badge { font-size: 0.62rem; }
+  .qx-card { border-width: 5px; border-radius: 16px; }
+  .qx-card-tag { margin-left: 16px; }
+  .qx-dice { padding: 38px 64px 38px 8px; }
+  .qx-closed-col { right: 6px; }
+  .qx-cell.is-valid { transform: none; }
+  .qx-rolloff-card { padding: var(--space-4) var(--space-3); }
+  .qx-ro-grid { gap: var(--space-2); }
+  .qx-ro-player { padding: var(--space-3) 4px; }
+  .qx-ro-note { font-size: 0.66rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qx-die.is-rolling, .qx-die.is-settling, .qx-die.qx-die-fly,
+  .qx-cell.is-valid, .qx-cell.is-new, .qx-lock.is-slam, .qx-lock.is-pending,
+  .qx-card-wrap.qx-swap-in, .qx-trophy, .qx-fail.is-new, .qx-row.is-closing .qx-band,
+  .qx-die.is-pending::after, .qx-warning { animation: none; }
+  .qx-die.qx-die-fly { opacity: 0; }
+  .qx-cell.is-valid { box-shadow: 0 0 0 4px #fff; }
+}
