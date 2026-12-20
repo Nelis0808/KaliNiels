@@ -29,20 +29,13 @@ export function createSetup({ root, statics, getContent, hasSave, onStart, onRes
     };
   }
 
-  let players = [];
-  try {
-    const saved = JSON.parse(localStorage.getItem(SETUP_KEY) || 'null');
-    if (Array.isArray(saved) && saved.length) {
-      players = saved.slice(0, D.maxPlayers).map((p, i) => {
-        const avatar = { ...defaultPlayer(i).avatar, ...(p.avatar || {}) };
-        if (!p.avatar?.gender) avatar.gender = genderOf(p.avatar || avatar); // oudere opslag zonder man/vrouw
-        return { ...defaultPlayer(i), ...p, avatar };
-      });
-    }
-  } catch { /* geen opgeslagen keuze */ }
-  if (!players.length) players = Array.from({ length: D.startPlayers }, (_, i) => defaultPlayer(i));
+  // Niets onthouden tussen bezoeken: elke keer start je met het standaardaantal spelers (2), op volgorde
+  // met "Speler 1", "Speler 2", ..., het 1e/2e/... karakter en de 1e/2e/... kleur. (Een opgeslagen spel
+  // blijft via "Doorgaan" zijn eigen namen, karakters en kleuren houden.)
+  try { localStorage.removeItem(SETUP_KEY); } catch { /* geen toegang */ } // keuzes uit oudere versies opruimen
+  let players = Array.from({ length: D.startPlayers }, (_, i) => defaultPlayer(i));
 
-  const persist = () => { try { localStorage.setItem(SETUP_KEY, JSON.stringify(players)); } catch { /* vol */ } };
+  const persist = () => {}; // bewust leeg: de keuzes op dit scherm worden niet bewaard
 
   function preview(p) {
     const content = getContent();
@@ -143,6 +136,11 @@ export function createSetup({ root, statics, getContent, hasSave, onStart, onRes
     return D.colors.find((c) => !used.has(c.value))?.value || D.colors[0].value;
   }
 
+  function nextFreePreset() {
+    const used = new Set(players.map((p) => p.avatar.presetId));
+    return P.find((a) => !used.has(a.id)) || P[players.length % P.length];
+  }
+
   root.addEventListener('input', (e) => {
     if (e.target.classList.contains('lp-name')) { players[Number(e.target.dataset.i)].name = e.target.value; persist(); }
   });
@@ -153,7 +151,7 @@ export function createSetup({ root, statics, getContent, hasSave, onStart, onRes
     const i = Number(b.dataset.i);
     const v = b.dataset.v;
     const open = [...root.querySelectorAll('.lp-customize')].map((d) => d.open);
-    if (act === 'add' && players.length < D.maxPlayers) players.push({ ...defaultPlayer(players.length), color: nextFreeColor() });
+    if (act === 'add' && players.length < D.maxPlayers) players.push({ ...defaultPlayer(players.length), color: nextFreeColor(), avatar: avatarOf(nextFreePreset()) });
     else if (act === 'remove' && players.length > D.minPlayers) players.splice(i, 1);
     else if (act === 'preset') { players[i].avatar = avatarOf(P.find((x) => x.id === v)); }
     else if (act === 'skin' || act === 'hair' || act === 'hairStyle' || act === 'accessory' || act === 'gender') { players[i].avatar = { ...players[i].avatar, presetId: 'custom', [act]: v }; }

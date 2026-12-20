@@ -546,22 +546,11 @@ body.lp-fullscreen { background: var(--color-bg); }
    Startscherm: "Start Levenspech" en "Doorgaan" staan op dezelfde kolommen als de spelerskaarten.
    Het streepje tussen de twee knoppen valt daardoor precies onder de ruimte tussen twee kaarten.
    ---------------------------------------------------------------- */
-.lp-setup-actions { display: grid; align-items: center; max-width: 1120px; margin-inline: auto; gap: var(--space-5); grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
-.lp-setup-actions[data-cells='4'], .lp-setup-actions[data-cells='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.lp-setup-actions[data-cells='3'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.lp-setup-actions[data-cells='1'] { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 520px; }
-.lp-setup-actions .btn { box-sizing: border-box; width: 100%; max-width: 24rem; margin: 0; text-align: center; }
-.lp-setup-actions .lp-start { padding-inline: var(--space-4); }
-.lp-setup-actions [data-act='start'] { grid-column: 1; justify-self: end; }
-.lp-setup-actions [data-act='resume'] { grid-column: 2; justify-self: start; }
-/* zonder opgeslagen spel: alleen "Start", gecentreerd */
-.lp-setup-actions[data-resume='false'] [data-act='start'] { grid-column: 1 / -1; justify-self: center; width: auto; min-width: 16rem; }
-@media (max-width: 900px) {
-  .lp-setup-actions[data-cells] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 600px) {
-  .lp-setup-actions[data-cells] { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
-  .lp-setup-actions [data-act='start'], .lp-setup-actions [data-act='resume'] { grid-column: 1; justify-self: stretch; max-width: none; }
+.lp-setup-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: var(--space-5); margin-inline: auto; }
+/* beide knoppen identiek groot, naast elkaar en in het midden, ongeacht het aantal spelers */
+.lp-setup-actions .btn { box-sizing: border-box; flex: 0 0 22rem; width: 22rem; max-width: 100%; margin: 0; padding: var(--space-4) var(--space-4); font-size: 1.15rem; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+@media (max-width: 760px) {
+  .lp-setup-actions { flex-direction: column; align-items: center; gap: var(--space-3); }
 }
 
 /* Spelerskleur "Wit": cijfer in het bolletje blijft leesbaar (donkere tekst op lichte kleuren) */

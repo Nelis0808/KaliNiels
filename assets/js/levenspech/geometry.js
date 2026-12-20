@@ -140,33 +140,45 @@ function findCrossings(board) {
 }
 
 /**
- * Verdeelt n vakjes gelijkmatig over de weg, maar laat rond elke kruising een stuk vrij (`reach` aan beide kanten),
- * zodat er nooit een vakje op of vlak naast het viaduct staat.
+ * Verdeelt n vakjes over de weg. Rond elke kruising blijft een stuk vrij (`H` aan beide kanten); alle ruimte daartussen
+ * (ook op het viaduct, tussen twee kruisingen in) wordt gebruikt: elk vrij stuk krijgt zoveel vakjes als er netjes in passen,
+ * evenredig met zijn lengte. Zonder kruisingen is het gewoon één stuk met gelijke afstanden.
  */
 function tileArcs(total, n, a, b, gaps) {
-  const E = gaps.map(() => 0);
-  const arcsFor = () => {
-    const sumE = E.reduce((x, y) => x + y, 0);
-    const U = total - a - b - sumE;
-    let acc = 0;
-    const g = gaps.map((gp, k) => { const gk = gp.c - E[k] / 2 - acc; acc += E[k]; return gk; });
-    return Array.from({ length: n }, (_, i) => {
-      const u = a + (U * (i + 0.5)) / n;
-      let real = u;
-      g.forEach((gk, k) => { if (u >= gk) real += E[k]; });
-      return real;
+  const MIN = 76; // kleinste afstand tussen twee vakjes op dezelfde weg
+  // vrije stukken = [a, total - b] min de verboden zones
+  let windows = [[a, total - b]];
+  gaps.forEach((g) => {
+    windows = windows.flatMap(([lo, hi]) => {
+      const out = [];
+      if (g.c - g.H > lo) out.push([lo, Math.min(hi, g.c - g.H)]);
+      if (g.c + g.H < hi) out.push([Math.max(lo, g.c + g.H), hi]);
+      if (g.c - g.H <= lo && g.c + g.H >= hi) return [];
+      return out.length ? out : [[lo, hi]];
     });
-  };
-  for (let it = 0; it < 60 && gaps.length; it += 1) {
-    const arcs = arcsFor();
-    let changed = false;
-    gaps.forEach((gp, k) => {
-      const dmin = arcs.reduce((m, x) => Math.min(m, Math.abs(x - gp.c)), Infinity);
-      if (dmin < gp.H - 0.5) { E[k] = Math.min(2 * gp.H, E[k] + (gp.H - dmin) * 1.4 + 0.5); changed = true; }
-    });
-    if (!changed) break;
+  });
+  windows = windows.filter(([lo, hi]) => hi - lo >= 40);
+  if (!windows.length) windows = [[a, total - b]];
+  // aantal vakjes per stuk: gelijke afstand d zoeken zodat het totaal precies n is
+  const lenOf = ([lo, hi]) => hi - lo;
+  const countAt = (d) => windows.map((w) => Math.max(1, Math.round(lenOf(w) / d)));
+  let lo = 30; let hi = 400; let counts = countAt(150);
+  for (let i = 0; i < 40; i += 1) {
+    const mid = (lo + hi) / 2;
+    counts = countAt(mid);
+    const sum = counts.reduce((x, y) => x + y, 0);
+    if (sum > n) lo = mid; else hi = mid;
   }
-  return arcsFor();
+  counts = countAt(hi);
+  let sum = counts.reduce((x, y) => x + y, 0);
+  // exact n maken: haal een vakje weg bij het stuk met de kleinste afstand, of voeg er een toe bij het stuk met de grootste
+  const spacing = (i) => lenOf(windows[i]) / counts[i];
+  while (sum > n) { let k = 0; windows.forEach((_, i) => { if (counts[i] > 1 && (counts[k] <= 1 || spacing(i) < spacing(k))) k = i; }); if (counts[k] <= 1) break; counts[k] -= 1; sum -= 1; }
+  while (sum < n) { let k = 0; windows.forEach((_, i) => { if (spacing(i) > spacing(k)) k = i; }); counts[k] += 1; sum += 1; }
+  void MIN;
+  const arcs = [];
+  windows.forEach((w, i) => { for (let j = 0; j < counts[i]; j += 1) arcs.push(w[0] + (lenOf(w) * (j + 0.5)) / counts[i]); });
+  return arcs.sort((x, y) => x - y);
 }
 
 const rectDist = (r, px, py) => Math.hypot(Math.max(r.x0 - px, 0, px - r.x1), Math.max(r.y0 - py, 0, py - r.y1));
@@ -411,7 +423,7 @@ export function validateBoard(layout, { minDistance = 64 } = {}) {
     const after = reach(churches[0].next);
     spaces.forEach((s) => {
       if (after.has(s.id) && s.type === 'love') problems.push(`${s.id}: liefde-vakje na de kerk`);
-      if (!after.has(s.id) && s.type === 'baby') problems.push(`${s.id}: kind-vakje vóór de kerk`);
+      if (!after.has(s.id) && (s.type === 'baby' || s.type === 'twins')) problems.push(`${s.id}: kind-vakje vóór de kerk`);
     });
   }
   // wegen: nooit vlak naast elkaar, vakjes nooit op een andere weg, kruisingen schoon en haaks genoeg

@@ -30,7 +30,12 @@ export const WHEEL_PHYSICS = {
   frictionJitter: 0.1,
 };
 
-export const WHEEL_COLORS = ['#ef476f', '#ffb703', '#06d6a0', '#118ab2', '#8338ec', '#fb8500', '#2ec4b6', '#e76f51', '#3a86ff', '#7bc043'];
+// Kleuren zoals op het echte rad: 1 geel, 2 oranje, 3 roodoranje, 4 rood, 5 karmozijn, 6 paars, 7 blauw, 8 lichtblauw, 9 turquoisegroen, 10 groen.
+export const WHEEL_COLORS = ['#f6c21a', '#f28b1f', '#ec5a1f', '#d9271f', '#c2183a', '#7a2f9e', '#2c5fb8', '#1a9ae0', '#12a27c', '#5fb02e'];
+
+// De rand van het rad wisselt om en om rood en zwart (zoals roulette/dartbord): oneven vakken rood, even vakken zwart.
+export const RING_COLORS = { red: '#d4162c', black: '#15141f' };
+export const ringColorOf = (n) => (n % 2 === 1 ? 'red' : 'black');
 
 const mod = (n, m) => ((n % m) + m) % m;
 export const normDelta = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
@@ -87,7 +92,12 @@ export function buildWheelSvg(count) {
     const [x2, y2] = polar(C, C, 128, (i + 1) * seg);
     const [lx, ly] = polar(C, C, 98, (i + 0.5) * seg);
     const [ox, oy] = polar(C, C, 118, (i + 0.5) * seg);
-    return `<g class="lp-seg" data-i="${i}"><path d="M${C} ${C} L${x1.toFixed(2)} ${y1.toFixed(2)} A128 128 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}Z" fill="${WHEEL_COLORS[i % WHEEL_COLORS.length]}" stroke="#fff" stroke-width="2.5"/>
+    const [rx1, ry1] = polar(C, C, 146, i * seg);
+    const [rx2, ry2] = polar(C, C, 146, (i + 1) * seg);
+    const [ri1x, ri1y] = polar(C, C, 128, (i + 1) * seg);
+    const [ri2x, ri2y] = polar(C, C, 128, i * seg);
+    const ring = `<path class="lp-ring lp-ring-${ringColorOf(i + 1)}" d="M${ri2x.toFixed(2)} ${ri2y.toFixed(2)} L${rx1.toFixed(2)} ${ry1.toFixed(2)} A146 146 0 0 1 ${rx2.toFixed(2)} ${ry2.toFixed(2)} L${ri1x.toFixed(2)} ${ri1y.toFixed(2)} A128 128 0 0 0 ${ri2x.toFixed(2)} ${ri2y.toFixed(2)}Z" fill="${RING_COLORS[ringColorOf(i + 1)]}" stroke="#fff8d6" stroke-width="0.8"/>`;
+    return `<g class="lp-seg" data-i="${i}">${ring}<path d="M${C} ${C} L${x1.toFixed(2)} ${y1.toFixed(2)} A128 128 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}Z" fill="${WHEEL_COLORS[i % WHEEL_COLORS.length]}" stroke="#fff" stroke-width="2.5"/>
       <text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" transform="rotate(${((i + 0.5) * seg).toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)})" text-anchor="middle" dominant-baseline="central" class="lp-seg-num">${i + 1}</text><g class="lp-mark" transform="rotate(${((i + 0.5) * seg).toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)})" data-x="${lx.toFixed(1)}" data-y="${ly.toFixed(1)}"></g><circle class="lp-owner" cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="0" fill="none"/></g>`;
   }).join('');
   const pegs = Array.from({ length: count }, (_, i) => {
@@ -95,10 +105,10 @@ export function buildWheelSvg(count) {
     return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4.2" fill="#fff8d6" stroke="#b8860b" stroke-width="1.2"/>`;
   }).join('');
   return `<svg class="lp-wheel-svg" viewBox="0 0 300 300" aria-hidden="true">
-    <circle cx="150" cy="150" r="147" fill="#2c2a4a"/>
-    <circle cx="150" cy="150" r="143" fill="none" stroke="#f5c518" stroke-width="3"/>
+    <circle cx="150" cy="150" r="148" fill="#2c2a4a"/>
     <g class="lp-wheel-rot">${wedges}<g class="lp-wheel-pegs">${pegs}</g></g>
-    <circle cx="150" cy="150" r="30" fill="#fff" stroke="#2c2a4a" stroke-width="5"/>
+    <circle cx="150" cy="150" r="147" fill="none" stroke="#f5c518" stroke-width="2.5"/>
+    <circle class="lp-hub" cx="150" cy="150" r="30" fill="#fff" stroke="#2c2a4a" stroke-width="5"/>
     <circle cx="150" cy="150" r="22" fill="#f5c518"/>
     <text x="150" y="150" text-anchor="middle" dominant-baseline="central" class="lp-hub-text">DRAAI</text>
     <g class="lp-flapper"><path d="M150 2 L139 24 Q150 34 161 24Z" fill="#ef476f" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="150" cy="10" r="3" fill="#fff"/></g>
@@ -145,6 +155,7 @@ export function createWheel(root, { count = 10, rng = Math.random, reducedMotion
   let spinning = false;
   let waiter = null; // { promise, resolve } zolang iemand op een draai wacht
   let drag = null;
+  let hub = null;
   let lastIndex = 0;
   let raf = 0;
 
@@ -238,7 +249,12 @@ export function createWheel(root, { count = 10, rng = Math.random, reducedMotion
     const dx = e.clientX - c.x;
     const dy = e.clientY - c.y;
     const r = Math.hypot(dx, dy);
-    if (r < c.R * 0.18 || r > c.R * 1.08) return; // niet in het midden, niet ernaast
+    if (r < c.R * 0.2) { // klik op de DRAAI-knop in het midden: draait zoals de knop 'Draai het rad'
+      hub = { id: e.pointerId };
+      e.preventDefault();
+      return;
+    }
+    if (r > c.R * 1.08) return; // niet naast het rad
     drag = { id: e.pointerId, last: angleOf(dx, dy), total: 0, signed: 0, samples: [{ t: performance.now(), a: theta }] };
     try { root.setPointerCapture(e.pointerId); } catch { /* ok */ }
     root.classList.add('lp-wheel-grab');
@@ -266,6 +282,15 @@ export function createWheel(root, { count = 10, rng = Math.random, reducedMotion
   });
 
   function release(e) {
+    if (hub && e.pointerId === hub.id) {
+      const h = hub;
+      hub = null;
+      if (e.type === 'pointerup' && armed && !spinning) {
+        const c = center();
+        if (Math.hypot(e.clientX - c.x, e.clientY - c.y) < c.R * 0.2) autoSpin();
+      }
+      return;
+    }
     if (!drag || (e && e.pointerId !== drag.id)) return;
     const d = drag;
     drag = null;

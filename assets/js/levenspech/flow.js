@@ -286,9 +286,19 @@ async function runAction(game, io, p, a, depth) {
     }
 
     case 'houseMarket': {
+      // verplicht (en nog geen huis): je moet kopen. Past het niet in je budget, dan leent de bank (hypotheek).
+      if (a.mandatory) {
+        const loans = E.ensureHouseFunds(env, state, p);
+        if (loans) {
+          io.refresh();
+          await io.notice({ player: p, emoji: '🏦', title: 'De bank helpt met een hypotheek', text: `Je had niet genoeg geld voor een huis. De bank leende je ${loans}× ${eur(env.content.gameRules.loan.unit)}. Aan het eind betaal je dit terug.` });
+        }
+      }
       const opts = E.houseOptions(env, p);
       const id = await io.choose({
-        player: p, kind: 'house', title: 'Huizenmarkt', text: p.house ? `Je woont nu in ${p.house.name}. Je oude huis wordt ingeruild voor de verkoopwaarde.` : 'Koop een huis, of kijk gewoon even rond.', allowSkip: true,
+        player: p, kind: 'house', title: a.mandatory ? 'Je moet een huis kopen' : 'Huizenmarkt',
+        text: a.mandatory ? 'Een gezin heeft een dak boven het hoofd nodig. Kies het huis dat bij je past.' : (p.house ? `Je woont nu in ${p.house.name}. Je oude huis wordt ingeruild voor de verkoopwaarde.` : 'Koop een huis, of kijk gewoon even rond.'),
+        allowSkip: !a.mandatory,
         options: opts.map((o) => ({ id: o.house.id, item: o.house, price: o.price, net: o.net, tradeIn: o.tradeIn, discount: o.discount, disabled: !o.affordable || o.owned, reason: o.reason })),
       });
       if (id) {
@@ -304,10 +314,12 @@ async function runAction(game, io, p, a, depth) {
     }
 
     case 'dealer': {
+      // De autohandel verschijnt ALTIJD (ook als niets past of betaalbaar is); de speler mag altijd overslaan.
       const extra = a.extra || 0;
       const opts = E.vehicleOptions(env, p, extra);
+      if (!opts.length) { await io.notice({ player: p, emoji: '🚗', title: 'Autohandel', text: 'Er zijn nu geen voertuigen te koop.', minor: true }); break; }
       const id = await io.choose({
-        player: p, kind: 'vehicle', title: 'Autohandel', text: a.requireFit ? 'Kies een voertuig waar je hele gezin in past.' : 'Koop een ander voertuig. Je oude wordt ingeruild.', allowSkip: !a.requireFit || !opts.some((o) => o.ok),
+        player: p, kind: 'vehicle', title: 'Autohandel', text: a.requireFit ? 'Kies een voertuig waar je hele gezin in past, of sla over.' : 'Koop een ander voertuig (je oude wordt ingeruild), of sla over.', allowSkip: true,
         options: opts.map((o) => ({ id: o.vehicle.id, item: o.vehicle, price: o.price, net: o.net, tradeIn: o.tradeIn, discount: o.discount, disabled: !o.ok, reason: o.reason })),
       });
       if (id) {
@@ -408,16 +420,37 @@ async function runAction(game, io, p, a, depth) {
 
     case 'duel': {
       const opps = E.duelOpponents(state, p);
-      const variant = E.pickDuel(env);
+      const colorMode = E.useColorDuel(env);
+      const variant = colorMode ? { colorDuel: true } : E.pickDuel(env);
       if (!opps.length || !variant) {
         await io.notice({ player: p, emoji: '⚔️', title: 'Duel', text: 'Er is niemand om mee te duelleren.', minor: true });
         break;
       }
+      const stake = colorMode ? E.colorDuelStake(env, a.stage || E.spaceOf(env, p.pos)?.stage) : 0;
+      const eurs = (n) => `€ ${Math.round(n).toLocaleString('nl-NL')}`;
       const id = await io.choose({
-        player: p, kind: 'opponent', title: 'Duel!', text: `${E.duelTitle(variant)}. Kies je tegenstander.`, allowSkip: false,
+        player: p, kind: 'opponent', title: colorMode ? 'Rood/zwart-duel!' : 'Duel!',
+        text: `${colorMode ? `Kies rood of zwart en draai: raad je de kleur van de rand, dan krijg je ${eurs(stake)} van je tegenstander, anders betaal je dat bedrag` : E.duelTitle(variant)}. Kies je tegenstander.`, allowSkip: false,
         options: opps.map((o) => ({ id: o.id, item: o })),
       });
       const opp = state.players.find((x) => x.id === id) || opps[0];
+      if (colorMode) {
+        const pick = (await io.choose({
+          player: p, kind: 'fork', title: `${p.name}: rood of zwart?`, text: '', allowSkip: false,
+          options: [
+            { id: 'red', item: { emoji: '🔴', label: 'Rood', text: 'Oneven getallen (1, 3, 5, 7, 9)' }, label: 'Rood', sub: '' },
+            { id: 'black', item: { emoji: '⚫', label: 'Zwart', text: 'Even getallen (2, 4, 6, 8, 10)' }, label: 'Zwart', sub: '' },
+          ],
+        })) || 'red';
+        const spin = await io.spin(p, { purpose: 'duel', label: `${p.name}: draai voor ${pick === 'red' ? 'rood' : 'zwart'}` });
+        const r = E.resolveColorDuel(env, state, p, opp, pick, spin, stake);
+        io.refresh();
+        await io.notice({
+          player: p, emoji: r.color === 'red' ? '🔴' : '⚫', title: `${r.winner.name} wint het duel!`,
+          text: `${p.name} koos ${pick === 'red' ? 'rood' : 'zwart'} en draaide ${spin} (${r.color === 'red' ? 'rood' : 'zwart'}).\n${r.loser.name} betaalt ${eurs(stake)} aan ${r.winner.name}.`,
+        });
+        break;
+      }
       let result = { tie: true };
       for (let tries = 0; tries < 5 && result.tie; tries += 1) {
         const ta = await io.spin(p, { purpose: 'duel', label: `${p.name}: draai voor het duel` });

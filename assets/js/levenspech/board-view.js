@@ -242,8 +242,10 @@ export function createBoardView(container, { layout, board, spaceTypes, onSpaceC
   }).observe(parent);
 
   let drag = null;
+  const cam = { raf: 0, x: 0, y: 0, tx: 0, ty: 0, t: 0 };
   container.addEventListener('pointerdown', (e) => {
     if (e.button > 0 || !container.classList.contains('lp-pannable')) return;
+    cancelAnimationFrame(cam.raf); cam.raf = 0; // zelf slepen wint van de camera
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sl: container.scrollLeft, st: container.scrollTop, moved: false };
   });
   container.addEventListener('pointermove', (e) => {
@@ -367,6 +369,7 @@ export function createBoardView(container, { layout, board, spaceTypes, onSpaceC
       requestAnimationFrame(() => tokens.forEach((tok) => { tok.el.style.transition = ''; }));
     },
     finishMove() { layoutTokens(); faceNext(); },
+    // Camera: één doorlopende, zachte beweging naar het doel (geen losse scrollTo's die elkaar afbreken en haperen).
     centerOn(spaceId, smooth = true) {
       const s = byId.get(spaceId);
       if (!s) return;
@@ -374,7 +377,28 @@ export function createBoardView(container, { layout, board, spaceTypes, onSpaceC
       const h = svg.clientHeight;
       if (w <= container.clientWidth + 2 && h <= container.clientHeight + 2) return;
       const k = w / view.w;
-      container.scrollTo({ left: (s.x - view.x0) * k - container.clientWidth / 2, top: (s.y - minY) * k - container.clientHeight / 2, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+      const maxL = Math.max(0, container.scrollWidth - container.clientWidth);
+      const maxT = Math.max(0, container.scrollHeight - container.clientHeight);
+      cam.tx = Math.min(maxL, Math.max(0, (s.x - view.x0) * k - container.clientWidth / 2));
+      cam.ty = Math.min(maxT, Math.max(0, (s.y - minY) * k - container.clientHeight / 2));
+      if (!smooth || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        cancelAnimationFrame(cam.raf); cam.raf = 0;
+        container.scrollLeft = cam.tx; container.scrollTop = cam.ty;
+        return;
+      }
+      if (cam.raf) return; // loopt al: het doel is bijgewerkt en de camera glijdt er vanzelf heen
+      cam.x = container.scrollLeft; cam.y = container.scrollTop; cam.t = performance.now();
+      const frame = (now) => {
+        const dt = Math.min(0.05, (now - cam.t) / 1000);
+        cam.t = now;
+        const a = 1 - Math.exp(-dt * 6); // zachte uitloop, onafhankelijk van de framerate
+        cam.x += (cam.tx - cam.x) * a;
+        cam.y += (cam.ty - cam.y) * a;
+        container.scrollLeft = cam.x; container.scrollTop = cam.y;
+        if (Math.abs(cam.tx - cam.x) < 0.5 && Math.abs(cam.ty - cam.y) < 0.5) { cam.raf = 0; return; }
+        cam.raf = requestAnimationFrame(frame);
+      };
+      cam.raf = requestAnimationFrame(frame);
     },
     setZoom(z) { zoom = z; applySize(true); },
     get zoom() { return zoom; },

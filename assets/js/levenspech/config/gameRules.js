@@ -84,6 +84,12 @@ export const gameRules = {
   // nog een keer je inzet én `winBonus` erbij. Draai je er geen: dan ben je je inzet kwijt (en krijg je `lossBonus`, standaard 0).
   casino: { picks: 4, maxStake: 250000, winBonus: 50000, lossBonus: 0 },
 
+  // Rood/zwart-duel (extra minigame op het duelvakje, naast het gewone duel): de uitdager kiest rood of zwart en draait één keer.
+  // De rand van het rad is om en om rood (oneven vakken) en zwart (even vakken). Kleur goed: de winnaar krijgt de inzet van de
+  // andere speler; kleur fout: andersom. De inzet hangt af van het deel van de levensweg. `chance` = kans (0-1) dat dit duel
+  // wordt gekozen in plaats van het gewone duel.
+  colorDuel: { chance: 0.5, stakeEarly: 25000, stakeMid: 50000, stakeLate: 75000 },
+
   // Eindvermogen: wat telt mee?
   finalWealth: {
     cash: true,

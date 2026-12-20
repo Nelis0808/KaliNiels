@@ -388,6 +388,23 @@ export function sceneryMarkup(item) {
 export const SCENERY_TYPES = Object.keys(SCENERY);
 
 // ---------------------------------------------------------------
+// Trouwauto-blikken: lege conservenblikken met bloemen erin, aan touwtjes achter de bumper (zie scènes: trouwen).
+// De touwtjes hangen aan de rechterkant (de bumper van een auto die naar rechts kijkt); de blikken liggen op de grond erachter.
+// ---------------------------------------------------------------
+export function cansSvg() {
+  const cans = [[74, 11], [57, 10], [40, 12], [22, 10]];
+  const flowers = [['#ff6fa8', '#ffd34d', '#fff'], ['#fff', '#ff9a3c', '#ff6fa8'], ['#ffd34d', '#ff6fa8', '#b57bee'], ['#ff9a3c', '#fff', '#ff6fa8']];
+  return `<svg viewBox="0 0 96 22" width="125" height="28.6" aria-hidden="true" overflow="visible">${cans.map(([x, y], i) => `
+    <path d="M90 3 Q${(90 + x) / 2} ${y + 8} ${x} ${y + 1}" fill="none" stroke="#e9e2cf" stroke-width="0.9"/>
+    <g class="lp-can" style="transform-origin:${x}px ${y + 9}px;transform-box:view-box">
+      <rect x="${x - 5}" y="${y}" width="10" height="9" rx="1.6" fill="#d6dbe1" stroke="#98a1ac" stroke-width=".7"/>
+      <rect x="${x - 5}" y="${y + 3}" width="10" height="3" fill="#f3efe2"/>
+      <ellipse cx="${x}" cy="${y}" rx="5" ry="1.4" fill="#eef1f4" stroke="#98a1ac" stroke-width=".6"/>
+      ${flowers[i].map((c, k) => `<g><path d="M${x - 3 + k * 3} ${y} v-3" stroke="#4aa564" stroke-width=".7"/><circle cx="${x - 3 + k * 3}" cy="${y - 4}" r="1.9" fill="${c}"/><circle cx="${x - 3 + k * 3}" cy="${y - 4}" r=".7" fill="#ffd34d"/></g>`).join('')}
+    </g>`).join('')}</svg>`;
+}
+
+// ---------------------------------------------------------------
 // Ooievaar met een doek waar het kindje in ligt (kijkt naar rechts, de richting waarin hij vliegt)
 // ---------------------------------------------------------------
 export function storkSvg() {

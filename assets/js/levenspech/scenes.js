@@ -2,7 +2,7 @@
 // LEVENSPECH — KORTE ANIMATIES (scènes)
 // -----------------------------------------------------------------
 //   wedding   speler en partner lopen naar de kerk, gaan samen naar binnen, komen
-//             samen naar buiten en rijden weg in hun voertuig
+//             samen naar buiten en rijden weg in hun voertuig; achter de auto hangen blikken met bloemen
 //   house     het voertuig met het gezin rijdt naar het nieuwe huis; iedereen loopt naar binnen
 //   vehicle   het oude voertuig rijdt weg, het nieuwe komt aanrijden (met het gezin erin)
 //   baby      een ooievaar brengt het kindje; het gezin in het voertuig groeit
@@ -11,7 +11,7 @@
 // Lichtgewicht: alleen CSS-transforms via de Web Animations API. Klik of "Overslaan"
 // beëindigt een scène meteen. Met "minder beweging" aan duren ze veel korter.
 // =================================================================
-import { characterSvg, churchSvg, houseSvg, passengersOf, storkSvg, bundleSvg } from './art.js';
+import { characterSvg, churchSvg, houseSvg, passengersOf, storkSvg, bundleSvg, cansSvg } from './art.js';
 import { playerVehicleHtml, visualHtml } from './visuals.js';
 
 const STAGE_W = 640;
@@ -110,12 +110,17 @@ export function createScenes({ vehicleDefOf, houseDefOf }) {
     const ctx = open(`${p.name} en ${p.partner.name} gaan trouwen`);
     const family = passengersOf(p);
     const kids = family.filter((x) => x.kind === 'child');
-    const doorX = 232 + 30 + 46;
+    const doorX = 392;
     ctx.add(churchSvg(), `left:${doorX - 110}px;bottom:${GROUND - 6}px;width:220px;height:200px`);
     const door = ctx.stage.querySelector('.lp-door-open');
-    const car = vehicleActor(ctx, p, { passengers: kids, left: 14, width: 190 });
+    const CAR_LEFT = 112; const CAR_W = 164;
+    const car = vehicleActor(ctx, p, { passengers: kids, left: CAR_LEFT, width: CAR_W });
+    // blikken met bloemen achter de auto (aan de bumper): ze wiebelen rustig terwijl de auto staat en stuiteren als hij wegrijdt
+    const cans = ctx.add(cansSvg(), `left:${Math.round(CAR_LEFT + CAR_W * 0.095 - 117)}px;bottom:30px;width:125px`);
+    const canAnims = reduced() ? [] : [...cans.querySelectorAll('.lp-can')].map((g, i) => g.animate(
+      [{ transform: 'rotate(-4deg)' }, { transform: 'rotate(4deg)' }], { duration: 700 + i * 170, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' }));
     ctx.setCaption(`💒 ${p.name} en ${p.partner.name} lopen naar de kerk…`);
-    const spawnX = 140;
+    const spawnX = 190;
     const a = ctx.add(charHtml(family[0], p.color), `left:${spawnX}px;bottom:${GROUND - 4}px`);
     const b = ctx.add(charHtml(family[1], family[1].shirt), `left:${spawnX + 40}px;bottom:${GROUND - 4}px`);
     await ctx.anim(a, [{ opacity: 0 }, { opacity: 1 }], 250);
@@ -145,8 +150,11 @@ export function createScenes({ vehicleDefOf, houseDefOf }) {
     ]);
     await Promise.all([ctx.anim(a, [{ opacity: 1 }, { opacity: 0 }], 250), ctx.anim(b, [{ opacity: 1 }, { opacity: 0 }], 250)]);
     car.innerHTML = playerVehicleHtml(p, vehicleDefOf(p), { passengers: family });
-    ctx.setCaption('🚗 Op huwelijksreis!');
-    await ctx.anim(car, [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: `translateX(${STAGE_W}px)` }], 1500, { easing: 'ease-in' });
+    ctx.setCaption('🚗 Op huwelijksreis! De blikken rammelen mee…');
+    canAnims.forEach((a) => { a.updatePlaybackRate(4); });
+    const drive = [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: `translateX(${STAGE_W}px)` }];
+    ctx.burst(['🎶', '🌸', '🎉'], CAR_LEFT - 10, 150, 8);
+    await Promise.all([ctx.anim(car, drive, 1900, { easing: 'ease-in' }), ctx.anim(cans, drive, 1900, { easing: 'ease-in' })]);
     ctx.close();
   }
 

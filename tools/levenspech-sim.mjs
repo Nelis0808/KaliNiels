@@ -47,7 +47,7 @@ const damage = { house: { n: 0, total: 0, insuredN: 0, saved: 0, hits: 0 }, vehi
 function dmg(p, o) {
   if (!o || !o.damage || !(o.original < 0)) return;
   const d = damage[o.damage];
-  d.hits += 1; d.total += -o.original;
+  d.hits += 1; d.total += -o.original; p.__hits = (p.__hits || 0) + 1; p.__loss = (p.__loss || 0) + -o.original;
   if (o.insured) { d.insuredN += 1; d.saved += -(o.original - o.amount); }
 }
 function botIO(game, rng, counters) {
@@ -139,6 +139,8 @@ async function playGame(seed, nPlayers, patch = {}) {
     if (p.insurance.house) damage.house.buyers = (damage.house.buyers || 0) + 1;
     if (p.insurance.vehicle) damage.vehicle.buyers = (damage.vehicle.buyers || 0) + 1;
     if (p.career) stats.careers[p.career.id] = (stats.careers[p.career.id] || 0) + 1;
+    if (!p.house && defaultContent.houses.length && env.content.houses.length) failures.push(`${p.name} eindigde zonder huis ondanks het verplichte huisvakje`);
+    if (p.__hits) { stats.damagedPlayers = (stats.damagedPlayers || 0) + 1; stats.damageLoss = (stats.damageLoss || 0) + p.__loss; } else stats.undamagedPlayers = (stats.undamagedPlayers || 0) + 1;
   });
   st.forEach((r) => { stats.wealth += r.wealth.total; stats.players += 1; });
   stats.games += 1; stats.finished += state.finished ? 1 : 0; stats.turns += state.turns;
@@ -188,6 +190,7 @@ for (let i = 0; i < COUNT; i += 1) {
 }
 
 for (const k of ['house', 'vehicle']) { const d = damage[k]; d.perHit = Math.round(d.total / Math.max(1, d.hits)); d.savedPerBuyer = Math.round(d.saved / Math.max(1, d.buyers || 0)); }
+console.log(`schade: ${Math.round(100 * (stats.undamagedPlayers || 0) / Math.max(1, stats.players))}% van de spelers heeft nooit schade; gemiddelde schade per getroffen speler € ${Math.round((stats.damageLoss || 0) / Math.max(1, stats.damagedPlayers || 0)).toLocaleString('nl-NL')} (ongeacht verzekering: oorspronkelijk bedrag)`);
 console.log(JSON.stringify({ insurance: INSURE, damage, ...stats, avgWealth: Math.round(stats.wealth / stats.players), avgTurns: Math.round(stats.turns / stats.games) }, null, 1));
 if (failures.length) { console.error(`\n${failures.length} FOUTEN:\n${failures.slice(0, 15).join('\n')}`); process.exit(1); }
 console.log(`\nOK: ${stats.games} spellen, geen regelschendingen.`);

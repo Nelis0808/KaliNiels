@@ -35,7 +35,7 @@ export function makeRng(seed = 1) {
 const newId = (rng) => `${Math.floor(rng() * 1e9).toString(36)}${Date.now().toString(36)}`;
 const rules = (env) => env.content.gameRules;
 export const spaceOf = (env, id) => env.layout.byId.get(id);
-export const isStop = (env, space) => Boolean(space && env.statics.spaceTypes[space.type]?.stop);
+export const isStop = (env, space) => Boolean(space && (space.stop || env.statics.spaceTypes[space.type]?.stop));
 
 // ---------------------------------------------------------------
 // Opzoeken met terugval op de "snapshot" in de speler
@@ -423,6 +423,20 @@ export function houseOptions(env, p) {
   });
 }
 
+/** Verplicht een huis kopen: kan de speler het goedkoopste huis niet betalen, dan leent de bank per `loan.unit` tot het kan. */
+export function ensureHouseFunds(env, state, p) {
+  const opts = houseOptions(env, p).filter((o) => !o.owned);
+  if (!opts.length) return 0;
+  const need = Math.min(...opts.map((o) => o.net));
+  const loan = rules(env).loan;
+  let n = 0;
+  while (p.money < need && loan.enabled && loan.unit > 0 && n < 30) {
+    p.money += loan.unit; p.loans += 1; n += 1;
+    record(state, p, loan.unit, 'other', 'Lening van de bank (hypotheek)');
+  }
+  return n;
+}
+
 export function buyHouse(env, state, p, houseId) {
   const opt = houseOptions(env, p).find((o) => o.house.id === houseId);
   if (!opt) return { ok: false, reason: 'Onbekend huis.' };
@@ -637,6 +651,20 @@ export function pickDuel(env) {
   const list = env.content.duels || [];
   return list.length ? list[Math.floor(env.rng() * list.length)] : null;
 }
+/** Rood/zwart-duel: kleur van de rand bij een getal (oneven rood, even zwart), inzet per deel van de levensweg en de uitkomst. */
+export const ringColorOf = (n) => (n % 2 === 1 ? 'red' : 'black');
+export const useColorDuel = (env) => env.rng() < (rules(env).colorDuel?.chance ?? 0);
+export function colorDuelStake(env, stage) {
+  const c = rules(env).colorDuel || {};
+  return stage === 'early' ? c.stakeEarly : stage === 'late' ? c.stakeLate : c.stakeMid;
+}
+/** `challenger` koos `pick` ('red'|'black') en draaide `spin`. De winnaar krijgt `stake` van de verliezer. */
+export function resolveColorDuel(env, state, challenger, opp, pick, spin, stake) {
+  const color = ringColorOf(spin);
+  const [winner, loser] = color === pick ? [challenger, opp] : [opp, challenger];
+  transfer(env, state, loser, winner, stake, 'Rood/zwart-duel verloren');
+  return { color, winner, loser, stake };
+}
 /** Past de uitkomst toe. a/b zijn de worpen. Geeft { winner, loser, tie, lines }. */
 export function resolveDuel(env, state, variant, playerA, playerB, throwA, throwB) {
   if (throwA === throwB) return { tie: true };
@@ -730,7 +758,7 @@ export function actionsForSpace(env, state, p, space) {
     case 'education': return [{ type: 'money', amount: -space.amount, source: 'space', category: 'expense', title: space.title || 'Opleiding', text: space.text || '', emoji: '🎓' }];
     case 'card': return [{ type: 'drawCard', stage: space.stage }];
     case 'mystery': return [{ type: 'mystery', count: rules(env).mystery.tile }];
-    case 'duel': return [{ type: 'duel' }];
+    case 'duel': return [{ type: 'duel', stage: space.stage }];
     case 'insurance': return [{ type: 'insurance' }];
     case 'newjob': return [{ type: 'careerChoice', filter: 'any', mandatory: true, title: 'Nieuwe baan!', text: 'Je moet van baan wisselen. Kies een nieuw beroep (een baan van een andere speler wordt niet aangeboden).' }];
     case 'swapjob': return [{ type: 'swapJob' }];
@@ -741,7 +769,9 @@ export function actionsForSpace(env, state, p, space) {
       : [{ type: 'partnerChoice' }];
     case 'church': return [{ type: 'wedding' }];
     case 'baby': return [{ type: 'child', count: 1 }];
-    case 'house': return [{ type: 'houseMarket' }];
+    case 'twins': return [{ type: 'child', count: 2 }]; // een vaste tweeling-tegel
+    // een huis-vakje: heb je nog geen huis, dan is kopen verplicht (hier is geen 'Overslaan'); heb je er al een, dan mag je overslaan
+    case 'house': return [{ type: 'houseMarket', mandatory: !p.house }]; // zonder huis kun je niet overslaan; met een huis mag je het laten zitten
     case 'car': return [{ type: 'dealer' }];
     case 'invest': return [{ type: 'invest' }];
     case 'event': return [{ type: 'showCard', card: { id: `event-${space.id}`, category: 'luck', ...space.card } }];

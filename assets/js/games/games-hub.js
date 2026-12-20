@@ -85,30 +85,24 @@ const games = [
   },
   {
     title: 'Qwixx',
-    description: 'Kruis getallen aan en sluit rijen. Met 2 tot 4 spelers op één apparaat.',
+    description: 'Kruis getallen aan en sluit rijen. Met 2 tot 4 spelers.',
     href: 'games/qwixx.html',
     emoji: '🎲',
     status: 'available',
   },
   {
     title: 'Levenspech',
-    description: 'Ons eigen levensbordspel: studeren, trouwen, kinderen en een huis. 1 tot 4 spelers.',
+    description: 'Ons eigen levensbordspel. Met 2 tot 4 spelers.',
     href: 'games/levenspech.html',
     emoji: '🎡',
     status: 'available',
   },
   {
-    title: 'Geheugenspel',
-    description: 'Draai de kaartjes om en vind alle paren.',
+    title: 'Big Brain Sudoku',
+    description: 'T.B.D',
     emoji: '🧠',
     status: 'coming-soon',
-  },
-  {
-    title: 'Quiz',
-    description: 'Test elkaar met leuke weetjes en vragen.',
-    emoji: '❓',
-    status: 'coming-soon',
-  },
+  }
 ];
 
 // Builds an <img> icon tag for a game, falling back from a PNG to an SVG
