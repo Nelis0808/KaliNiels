@@ -25,7 +25,7 @@ import { qsa, escapeHtml, siteRootUrl } from './utils.js';
 
 // hrefs that already have their own permanent link in the nav —
 // keep this in sync with the <nav> markup in every HTML file.
-const PERMANENT_LINKS = new Set(['index.html', 'lijstje.html', 'ticketmaster.html', 'timer.html']);
+const PERMANENT_LINKS = new Set(['index.html', 'lijstje.html', 'ticketmaster.html', 'timer.html', 'habbit-tracker.html']);
 
 // Onder deze breedte is het hamburgermenu actief (zie navbar.css/dropdown.css):
 // het submenu staat dan inline onder het hoofdonderdeel i.p.v. als flyout.

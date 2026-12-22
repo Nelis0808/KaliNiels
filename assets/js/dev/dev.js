@@ -617,7 +617,7 @@ export function initDevPage() {
     }
     lpStatusEl.textContent = 'Beheer wordt geladen…';
     try {
-      const [{ staticContent }, { imageConfig, slotName }, { createContentStore }, assetsMod, visualsMod, adminMod] = await Promise.all([
+      const [{ staticContent }, { imageConfig, slotName, slotChain }, { createContentStore }, assetsMod, visualsMod, adminMod] = await Promise.all([
         import('../levenspech/config/index.js'),
         import('../levenspech/config/images.js'),
         import('../levenspech/content.js'),
@@ -634,7 +634,7 @@ export function initDevPage() {
       const allSlots = () => {
         const c = store.content;
         return [
-          ...c.careers.map((x) => slotName('career', x.id)), ...c.lifeCards.map((x) => slotName('card', x.id)),
+          ...c.careers.flatMap((x) => slotChain('career', x.id)), ...c.lifeCards.map((x) => slotName('card', x.id)),
           ...c.houses.map((x) => slotName('house', x.id)), ...c.vehicles.map((x) => slotName('vehicle', x.id)),
           ...c.money.map((x) => slotName('money', x.value)),
         ];

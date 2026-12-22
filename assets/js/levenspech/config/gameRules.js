@@ -9,7 +9,7 @@ export const gameRules = {
   // Het rad: aantal vakjes dat je vooruit gaat (1 t/m wheelMax)
   wheelMax: 10,
 
-  // Na een vakje waar je iets moet kiezen of regelen (baan, huis, voertuig, verzekering, splitsing, kerk, ...)
+  // Na een vakje waar je iets moet kiezen of regelen (baan, huis, voertuig, beroep ruilen, splitsing, kerk, ...)
   // mag je nog `max` keer draaien en verder in dezelfde beurt. Welke vakjes dat zijn: extraSpin in config/board.js.
   extraSpin: { max: 1 },
 
@@ -55,7 +55,7 @@ export const gameRules = {
   market: { defaultResaleRate: 0.8, vehicleResaleRate: 0.4 },
 
   // Pensioen: bonus per volgorde van binnenkomst (1e, 2e, 3e, 4e)
-  retirement: { orderBonus: [400000, 250000, 150000, 50000] },
+  retirement: { orderBonus: [300000, 200000, 150000, 50000] },
 
   // Onbekende kaarten = Levensweg-kaarten (het oranje Levenspech-kaartje). Wat erop staat is altijd positief (zie mystery.js).
   // Hoeveel je er krijgt per gebeurtenis:
@@ -78,7 +78,9 @@ export const gameRules = {
   numbers: { cost: 50000, payout: 10000 },
 
   // Verzekeringen: vergoeden `coverage` van de schade aan huis resp. voertuig. De premie is een eenmalig bedrag.
-  insurance: { coverage: 0.75, housePremium: 15000, vehiclePremium: 25000 },
+  // Je kunt beide verzekeringen tegelijk afsluiten (huis € 50.000, voertuig € 15.000). Er is geen verzekeraar-vakje meer op het bord:
+  // je sluit ze af met de knop "Verzekering kopen" tijdens je beurt (voordat je draait).
+  insurance: { coverage: 0.75, housePremium: 50000, vehiclePremium: 15000 },
 
   // Casino-pensioen: kies `picks` getallen en zet maximaal `maxStake` in. Draai je een van je getallen: je krijgt je inzet terug,
   // nog een keer je inzet én `winBonus` erbij. Draai je er geen: dan ben je je inzet kwijt (en krijg je `lossBonus`, standaard 0).

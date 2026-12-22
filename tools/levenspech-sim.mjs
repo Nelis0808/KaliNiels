@@ -9,7 +9,7 @@
 import { defaultContent, staticContent } from '../assets/js/levenspech/config/index.js';
 import { layoutBoard, validateBoard } from '../assets/js/levenspech/geometry.js';
 import * as E from '../assets/js/levenspech/engine.js';
-import { playTurn } from '../assets/js/levenspech/flow.js';
+import { playTurn, offerInsurance } from '../assets/js/levenspech/flow.js';
 
 const COUNT = Number(process.argv[2]) || 300;
 const INSURE = process.argv[3] || 'none';
@@ -32,11 +32,32 @@ const failures = [];
   defaultContent.houses.forEach((h) => { if (!Number.isInteger(defaultContent.gameRules.mystery.housePer) ) failures.push('mystery.housePer ontbreekt'); });
   const lp = new Set(); defaultContent.lifeCards.forEach((c) => { if (lp.has(c.id)) failures.push(`dubbele kaart ${c.id}`); lp.add(c.id); if (/€\s*\d/.test(c.description || '')) failures.push(`kaart ${c.id} heeft een bedrag in de tekst (gebruik {bedrag}): ${c.description}`); });
   const w = defaultContent.mystery.reduce((a, m) => a + m.weight, 0);
-  defaultContent.mystery.forEach((m) => { if (m.amount <= 0) failures.push('onbekende kaart niet positief'); });
-  const byAmt = Object.fromEntries(defaultContent.mystery.map((m) => [m.amount, m.weight]));
+  defaultContent.mystery.forEach((m) => { if (m.amount <= 0) failures.push('onbekende kaart niet positief'); if (/€|\d{3}\.\d{3}/.test(`${m.title} ${m.text}`)) failures.push(`onbekende kaart "${m.title}" heeft een bedrag in de tekst`); });
+  const byAmt = {}; const cnt = {};
+  defaultContent.mystery.forEach((m) => { byAmt[m.amount] = (byAmt[m.amount] || 0) + m.weight; cnt[m.amount] = (cnt[m.amount] || 0) + 1; });
+  [50000, 100000, 150000, 200000, 250000].forEach((a) => { if (cnt[a] !== 10) failures.push(`er moeten 10 onbekende kaarten van ${a} zijn (nu ${cnt[a] || 0})`); });
+  if (new Set(defaultContent.mystery.map((m) => m.title)).size !== defaultContent.mystery.length) failures.push('dubbele titel bij de onbekende kaarten');
   if (!(byAmt[150000] > byAmt[100000] && byAmt[100000] === byAmt[200000] && byAmt[200000] > byAmt[50000] && byAmt[50000] === byAmt[250000])) failures.push('kansen van de onbekende kaarten kloppen niet met de afspraak');
   const mh = (h) => Math.floor(h.price / defaultContent.gameRules.mystery.housePer);
   console.log('huizen → onbekende kaarten:', defaultContent.houses.map((h) => `${h.name} € ${h.price.toLocaleString('nl-NL')} = ${h.mystery ?? mh(h)}`).join(' | '), `(gewichtstotaal ${w})`);
+}
+
+// Bord-audit: 1 autohandel (stop), 2 huizenvakjes (eerste = verplicht + stop), geen verzekeraar, ruilvakje stopt en geeft een extra worp
+{
+  const all = layout.spaces;
+  const n = (t) => all.filter((x) => x.type === t);
+  if (n('car').length !== 1) failures.push(`er moet precies 1 autohandel zijn (nu ${n('car').length})`);
+  if (n('house').length !== 2) failures.push(`er moeten precies 2 huizenvakjes zijn (nu ${n('house').length})`);
+  if (n('insurance').length) failures.push('er is nog een verzekeraar-vakje');
+  const mand = n('house').filter((h) => h.mandatory && h.stop);
+  if (mand.length !== 1) failures.push('precies 1 huizenvakje moet verplicht zijn en een stopvakje');
+  if (!E.isStop({ statics: staticContent }, n('car')[0])) failures.push('de autohandel is geen stopvakje');
+  const st = staticContent.spaceTypes;
+  if (!st.swapjob.stop || !st.swapjob.extraSpin) failures.push('beroep ruilen moet stoppen en een extra worp geven');
+  if (!st.car.extraSpin) failures.push('de autohandel moet een extra worp geven');
+  const second = n('house').find((h) => !h.mandatory);
+  if (E.isStop({ statics: staticContent }, second, { house: { id: 'x' } })) failures.push('het tweede huizenvakje mag je niet laten stoppen');
+  console.log(`bord: ${n('car').length} autohandel, ${n('house').length} huizenvakjes, ${n('insurance').length} verzekeraars, ${n('swapjob').length} ruilvakjes`);
 }
 
 function makeEnv(seed, patch) {
@@ -55,16 +76,26 @@ function botIO(game, rng, counters) {
   const { env } = game;
   const topIds = new Set([...env.content.careers].sort((a, b) => b.salary - a.salary).slice(0, env.content.gameRules.startPaths.work.excludeTopCareers).map((c) => c.id));
   return {
-    refresh() {}, async turnStart() {}, async step() {}, async stepBack() {}, async moneyFx() {},
+    refresh() {},
+    // verzekeren kan niet meer via een vakje: de bot probeert het aan het begin van zijn beurt (net als de knop in het spel)
+    async turnStart(p) { if (INSURE !== 'none') await offerInsurance(game, this, p); },
+    async step() {}, async stepBack() {}, async moneyFx() {},
     async showMoney(p, o) { dmg(p, o); },
     async showCard(p, c, o) {
       dmg(p, o);
       const t = c.effect?.type;
       if ((t === 'promotion' || t === 'careerChoice' || t === 'fired') && !p.career) failures.push(`kaart “${c.title}” getrokken door ${p.name} zonder baan`);
+      if (t === 'fired') {
+        // de reden van het beroep staat nu op de kaart zelf (geen aparte popup meer)
+        counters.fired = (counters.fired || 0) + 1;
+        const txt = E.cardText(c, env, p);
+        if (!/Je was een .{3,}\./.test(txt) || /precieze reden|\{fireMessage\}/.test(txt)) failures.push(`ontslagkaart toont de reden niet: ${txt}`);
+      }
       if (c.requires === 'student' && p.path !== 'student') failures.push(`kaart “${c.title}” alleen voor studenten, getrokken door een werkende`);
       if (t === 'child' && !p.married) failures.push(`kaart “${c.title}” (kind) getrokken door ${p.name} zonder getrouwd te zijn`);
     },
-    async notice(o) { if (o.title === 'Ontslagen!') { counters.fired = (counters.fired || 0) + 1; if (!/Je was een .+, maar je bent ontslagen vanwege .+\./.test(o.text)) failures.push(`ontslagtekst klopt niet: ${o.text}`); } if (o.title === 'Beroepen geruild!') counters.swapped = (counters.swapped || 0) + 1;
+    async notice(o) { if (o.title === 'Ontslagen!') failures.push('er mag geen aparte ontslag-popup meer komen'); if (/verdwenen/.test(o.title || '')) { counters.vanished = (counters.vanished || 0) + 1; if (!/Levenspech-kaart/.test(o.text)) failures.push(`verdwijn-popup noemt de kaart niet: ${o.text}`); }
+      if (o.title === 'Beroepen geruild!') { counters.swapped = (counters.swapped || 0) + 1; if (!o.text.includes('→') || (o.text.match(/→/g) || []).length !== 2) failures.push(`ruiltekst toont niet beide spelers: ${o.text}`); }
       if (o.title && /Duel|wint het duel/.test(o.title)) counters.duels = (counters.duels || 0) + (/wint/.test(o.title) ? 1 : 0); },
     async scene(name) { counters[name] = (counters[name] || 0) + 1; },
     async spin(p, { purpose }) { return 1 + rnd(env.content.gameRules.wheelMax); },
@@ -73,19 +104,26 @@ function botIO(game, rng, counters) {
       const ok = options.filter((o) => !o.disabled);
       if (kind === 'fork') return options[rnd(options.length)].id;
       if (kind === 'opponent') return options[0].id;
+      if (kind === 'swap') {
+        options.forEach((o) => { if (!o.career?.name || !(o.career.salary > 0) || !Number.isFinite(o.after) || !Number.isFinite(o.theirAfter)) failures.push('ruilkeuze mist beroep/salaris'); });
+        return options[0].id;
+      }
       if (kind === 'career') {
         if (player.path === 'work' && options.some((o) => topIds.has(o.id))) failures.push(`werkende ${player.name} kreeg een topbaan aangeboden`);
         return [...ok].sort((a, b) => b.item.salary - a.item.salary)[0].id;
       }
       if (kind === 'partner') {
+        if (!allowSkip && !player.partner && counters) counters.mandatoryPartner = (counters.mandatoryPartner || 0) + 1;
         if (player.married) failures.push(`${player.name} mocht een partner kiezen terwijl hij/zij al getrouwd is`);
         const g = options.map((o) => o.item.gender);
         if (g.filter((x) => x === 'f').length !== g.filter((x) => x === 'm').length) failures.push('partnerkeuze niet evenveel vrouwen als mannen');
         return ok[0].id;
       }
       if (kind === 'insurance') {
-        const want = ok.find((o) => (INSURE === 'both' || INSURE === o.item.kind));
-        return want ? want.id : null;
+        // beide verzekeringen mogen tegelijk (multi): de bot geeft een lijst terug, zoals de browser
+        const want = ok.filter((o) => (INSURE === 'both' || INSURE === o.item.kind));
+        const total = want.reduce((n, o) => n + o.item.premium, 0);
+        return want.length && total <= player.money ? want.map((o) => o.id) : null;
       }
       if (!ok.length) return null;
       if (allowSkip && rng() < 0.4) return null;
@@ -107,6 +145,8 @@ function check(game, label) {
     const sum = Object.values(p.stats).reduce((a, b) => a + b, 0);
     if (sum + p.startMoney !== p.money) bad(`stats kloppen niet met saldo (${sum + p.startMoney} vs ${p.money})`);
     if (p.mystery < 0) bad('negatief aantal onbekende kaarten');
+    const names = env.statics.childNamesByGender;
+    p.children.forEach((c) => { if (c.gender !== 'm' && c.gender !== 'f') bad(`kind ${c.name} heeft geen geslacht`); else if (!names[c.gender].includes(c.name)) bad(`kind ${c.name} heeft een naam die niet bij een ${c.gender === 'm' ? 'jongetje' : 'meisje'} past`); });
     if (p.career && state.players.some((x) => x !== p && x.career?.id === p.career.id) && env.content.careers.length >= state.players.length) bad(`dezelfde baan als een andere speler (${p.career.id})`);
   });
 }
@@ -139,6 +179,7 @@ async function playGame(seed, nPlayers, patch = {}) {
     if (p.insurance.house) damage.house.buyers = (damage.house.buyers || 0) + 1;
     if (p.insurance.vehicle) damage.vehicle.buyers = (damage.vehicle.buyers || 0) + 1;
     if (p.career) stats.careers[p.career.id] = (stats.careers[p.career.id] || 0) + 1;
+    if (!p.married) failures.push(`${p.name} kwam langs de kerk maar is niet getrouwd (trouwen is verplicht)`);
     if (!p.house && defaultContent.houses.length && env.content.houses.length) failures.push(`${p.name} eindigde zonder huis ondanks het verplichte huisvakje`);
     if (p.__hits) { stats.damagedPlayers = (stats.damagedPlayers || 0) + 1; stats.damageLoss = (stats.damageLoss || 0) + p.__loss; } else stats.undamagedPlayers = (stats.undamagedPlayers || 0) + 1;
   });

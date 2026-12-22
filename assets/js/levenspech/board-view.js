@@ -142,11 +142,12 @@ export function boardSvgMarkup({ layout, board, spaceTypes }) {
   };
   const tileMarkup = (s) => {
     const t = spaceTypes[s.type] || spaceTypes.bonus;
-    const big = s.type === 'start' || s.type === 'retire' ? 1.25 : s.type === 'church' || s.type === 'fork' ? 1.15 : 1;
+    // Pensioen heeft de normale grootte: het laatste vakje staat dicht tegen het vorige aan en zou anders overlappen
+    const big = s.type === 'start' ? 1.25 : s.type === 'church' || s.type === 'fork' || s.type === 'house' ? 1.15 : 1;
     const size = TILE * big;
     const half = size / 2;
     const title = `${t.label}${s.title ? `: ${s.title}` : ''}${s.text ? ` — ${s.text}` : s.type !== 'event' ? ` — ${t.text}` : ''}`;
-    const dark = s.type === 'church' || s.type === 'retire' || s.type === 'career';
+    const dark = s.type === 'church' || s.type === 'house' || s.type === 'retire' || s.type === 'career';
     const shape = s.type === 'fork'
       ? `<rect x="${-half * 0.78}" y="${-half * 0.78}" width="${half * 1.56}" height="${half * 1.56}" rx="10" transform="rotate(45)" fill="${t.color}" stroke="#2c2a4a" stroke-width="4"/>`
       : `<rect x="${-half}" y="${-half}" width="${size}" height="${size}" rx="${size * 0.28}" fill="${t.color}" stroke="${dark ? '#2c2a4a' : '#fff'}" stroke-width="${dark ? 4 : 3.5}"/>`;

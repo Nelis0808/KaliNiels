@@ -84,7 +84,7 @@ export function sanitizeItem(list, raw) {
   if (!it.id) return { error: 'Geef een naam (daar wordt de id van gemaakt).' };
   if (list === 'careers') {
     if (!str(it.name)) return { error: 'Een carrière heeft een naam nodig.' };
-    return { item: { ...it, name: str(it.name), emoji: str(it.emoji) || '💼', description: str(it.description), salary: Math.max(0, step5(num(it.salary, 0))), bonus: Math.max(0, step5(num(it.bonus, 0))), fireReason: str(it.fireReason), requires: ['study', 'work', 'any'].includes(it.requires) ? it.requires : 'any', perks: cleanPerks(it.perks) } };
+    return { item: { ...it, name: str(it.name), emoji: str(it.emoji) || '💼', description: str(it.description), salary: Math.max(0, step5(num(it.salary, 0))), bonus: Math.max(0, step5(num(it.bonus, 0))), fireReason: str(it.fireReason), fireMessage: str(it.fireMessage), requires: ['study', 'work', 'any'].includes(it.requires) ? it.requires : 'any', perks: cleanPerks(it.perks) } };
   }
   if (list === 'lifeCards') {
     if (!str(it.title)) return { error: 'Een kaart heeft een titel nodig.' };

@@ -16,7 +16,7 @@ import { staticContent } from './config/index.js';
 import { imageConfig, slotName, slotChain } from './config/images.js';
 import { layoutBoard, validateBoard } from './geometry.js';
 import * as E from './engine.js';
-import { playTurn } from './flow.js';
+import { playTurn, offerInsurance } from './flow.js';
 import { createWheel } from './wheel.js';
 import { createBoardView } from './board-view.js';
 import { createDialogs, eur, eurSigned } from './dialogs.js';
@@ -154,6 +154,8 @@ export function initLevenspech() {
         el.spin.disabled = !s.armed || s.spinning;
         const nb = qs('#lpNumberBtn', root); // staat in de spelersbalk en wordt bij elke verversing opnieuw gemaakt
         if (nb) nb.disabled = !s.armed || s.spinning;
+        const ib = qs('#lpInsuranceBtn', root); // idem; uitgeschakeld als je al alles verzekerd hebt
+        if (ib) ib.disabled = !s.armed || s.spinning || ib.dataset.done === '1';
         if (s.tooShort) el.hint.textContent = 'Sleep het rad verder rond en laat dan los, of druk op de knop.';
       },
     });
@@ -221,20 +223,27 @@ export function initLevenspech() {
     const perks = E.playerPerks(env, p).map(describePerk).filter(Boolean);
     el.me.style.setProperty('--pc', p.color);
     const status = [p.retired ? '🌴 Gepensioneerd' : '', p.skip ? `😴 ${p.skip}× overslaan` : ''].filter(Boolean).join(' · ');
-    // Horizontaal, van links naar rechts: voertuig (met gezin erin), geld, gegevens (onder elkaar) met de knop erbij
+    // Drie kolommen, van links naar rechts, elk met zijn knop over de volle breedte bovenaan:
+    //  · voertuig (met gezin erin)  ← "Cijfer kopen" boven de lucht (.lp-me-sky)
+    //  · geld                       ← "Verzekering kopen" boven het geld
+    //  · gegevens (onder elkaar)    ← "Financiën bekijken" boven het overzicht
+    const allInsured = p.insurance.vehicle && (p.insurance.house || !p.house);
     el.me.innerHTML = `
       <div class="lp-me-grid">
-        <div class="lp-me-vehicle"><div class="lp-me-sky"><div class="lp-me-clouds" aria-hidden="true">${CLOUDS}</div>${playerVehicleHtml(p, veh, { className: 'lp-me-car' })}</div><div class="lp-me-grass"><small>${escapeHtml(veh.name)} · ${E.familySize(p)}/${E.vehicleCapacity(env, p)} personen</small></div></div>
-        <div class="lp-money-box">
-          <div class="lp-money-label">Contant geld · ${escapeHtml(p.name)}</div>
-          <div class="lp-money ${p.money < 0 ? 'lp-negative' : ''}" data-money="${p.id}">${eur(p.money)}</div>
-          ${notesHtml(p)}
+        <div class="lp-me-col">
+          <button type="button" id="lpNumberBtn" class="btn btn-outline btn-sm lp-me-btn" data-act="number" ${wheel?.armed ? '' : 'disabled'} title="Koop een cijfer van het rad: elke keer dat het gedraaid wordt, krijg jij geld">🔢 Cijfer kopen</button>
+          <div class="lp-me-vehicle"><div class="lp-me-sky"><div class="lp-me-clouds" aria-hidden="true">${CLOUDS}</div>${playerVehicleHtml(p, veh, { className: 'lp-me-car' })}</div><div class="lp-me-grass"><small>${escapeHtml(veh.name)} · ${E.familySize(p)}/${E.vehicleCapacity(env, p)} personen</small></div></div>
         </div>
-        <div class="lp-me-info">
-          <div class="lp-me-actions">
-            <button type="button" id="lpNumberBtn" class="btn btn-outline btn-sm" data-act="number" ${wheel?.armed ? '' : 'disabled'} title="Koop een cijfer van het rad: elke keer dat het gedraaid wordt, krijg jij geld">🔢 Cijfer kopen</button>
-            <button type="button" class="btn btn-outline btn-sm" data-act="finance" data-p="${p.id}">📊 Financiën bekijken</button>
+        <div class="lp-me-col">
+          <button type="button" id="lpInsuranceBtn" class="btn btn-outline btn-sm lp-me-btn" data-act="insurance" data-done="${allInsured ? '1' : '0'}" ${wheel?.armed && !allInsured ? '' : 'disabled'} title="${allInsured ? 'Je hebt al alles verzekerd' : `Verzeker je huis en/of voertuig: de verzekering vergoedt ${Math.round(env.content.gameRules.insurance.coverage * 100)}% van de schade`}">🛡️ Verzekering kopen</button>
+          <div class="lp-money-box">
+            <div class="lp-money-label">Contant geld · ${escapeHtml(p.name)}</div>
+            <div class="lp-money ${p.money < 0 ? 'lp-negative' : ''}" data-money="${p.id}">${eur(p.money)}</div>
+            ${notesHtml(p)}
           </div>
+        </div>
+        <div class="lp-me-col lp-me-info">
+          <button type="button" class="btn btn-outline btn-sm lp-me-btn" data-act="finance" data-p="${p.id}">📊 Financiën bekijken</button>
           <dl class="lp-facts">
             ${status ? `<div><dt>Status</dt><dd>${escapeHtml(status)}</dd></div>` : ''}
             <div><dt>Carrière</dt><dd>${career ? `${escapeHtml(career.emoji || '')} ${escapeHtml(career.name)} · ${eur(E.salaryOf(env, p))}` : 'Nog geen'}</dd></div>
@@ -357,7 +366,8 @@ export function initLevenspech() {
     }),
 
     notice: guarded(async (opts) => {
-      if (opts.title) log(`${opts.player ? `${opts.player.name}: ` : ''}${opts.title}${opts.text && opts.text.length < 90 ? ` — ${opts.text}` : ''}`);
+      if (opts.log) log(opts.log);
+      else if (opts.title) log(`${opts.player ? `${opts.player.name}: ` : ''}${opts.title}${opts.text && opts.text.length < 90 ? ` — ${opts.text}` : ''}`);
       await dialogs.notice(opts);
     }),
 
@@ -600,6 +610,7 @@ export function initLevenspech() {
     else if (act === 'menu') openMenu();
     else if (act === 'finance') showFinance(b.dataset.p);
     else if (act === 'number') buyNumberClick();
+    else if (act === 'insurance') buyInsuranceClick();
     else if (act === 'fullscreen') toggleFullscreen();
     else if (act === 'zoom') { boardView.setZoom(Number(b.dataset.z)); root.querySelectorAll('[data-act="zoom"]').forEach((z) => z.setAttribute('aria-pressed', String(z === b))); if (game && follow) boardView.centerOn(E.currentPlayer(game.state).pos, false); }
     else if (act === 'follow') { follow = !follow; b.setAttribute('aria-pressed', String(follow)); if (follow && game) boardView.centerOn(E.currentPlayer(game.state).pos); }
@@ -607,6 +618,12 @@ export function initLevenspech() {
     else if (act === 'new') toSetup();
   });
   el.spin.addEventListener('click', () => { wheel?.autoSpin(); });
+  // Verzekering kopen: kan tijdens je beurt, voordat je draait (net als een cijfer kopen). Er is geen vakje meer voor.
+  async function buyInsuranceClick() {
+    if (!game || !wheel?.armed) return;
+    try { await offerInsurance(game, io, E.currentPlayer(game.state)); } catch (err) { if (err !== CANCELLED) throw err; }
+    if (game) refresh();
+  }
   async function buyNumberClick() {
     if (!game || !wheel?.armed) return;
     const p = E.currentPlayer(game.state);

@@ -128,7 +128,7 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
       <header class="lp-card-head"><span aria-hidden="true">${escapeHtml(card.emoji || cat.emoji)}</span> ${escapeHtml(cat.label)}</header>
       <div class="lp-card-art">${visualHtml('card', { ...card, color, emoji: card.emoji || cat.emoji }, { className: 'lp-card-img', alt: card.title })}</div>
       <h2 class="lp-card-title">${escapeHtml(card.title)}</h2>
-      <p class="lp-card-text">${formatText(cardText(card, getEnv?.()))}</p>
+      <p class="lp-card-text">${formatText(cardText(card, getEnv?.(), player))}</p>
       ${amount ? `<div class="lp-card-amount ${amount > 0 ? 'lp-plus' : 'lp-minus'}">${eurSigned(amount)}</div>` : ''}${perkNote}
       <footer class="lp-card-foot">LEVENSPECH${player ? ` · ${escapeHtml(player.name)}` : ''}</footer>
     </article>`;
@@ -168,6 +168,7 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
       vis = `${visualHtml('house', it, { className: 'lp-opt-img' })}<span class="lp-opt-badge" aria-hidden="true">${escapeHtml(it.emoji || '🏠')}</span>`;
       body = `<h3>${escapeHtml(it.name)}</h3><p>${escapeHtml(it.description || '')}</p>
         <p class="lp-opt-price">🏷️ ${eur(o.price)}${o.discount ? ` <small>(${o.discount}% korting)</small>` : ''}</p>
+        ${o.mystery != null ? `<div class="lp-opt-cards"><span class="lp-opt-cards-main">${iconHtml('levenspech-card', 'lp-mcard lp-mcard-inline')}<b>${o.mystery === 1 ? '1 Levenspech-kaart' : `${o.mystery} Levenspech-kaarten`}</b></span>${o.mysteryDelta ? `<small class="lp-opt-delta">(${o.mysteryDelta > 0 ? `+${o.mysteryDelta} erbij` : `${-o.mysteryDelta} eraf`} t.o.v. je huidige huis)</small>` : ''}</div>` : ''}
         ${o.tradeIn ? `<p class="lp-opt-sub">Je oude huis levert ${eur(o.tradeIn)} op → je betaalt ${o.net >= 0 ? eur(o.net) : `niets (je ontvangt ${eur(-o.net)})`}</p>` : ''}
         ${(it.perks || []).length ? `<ul class="lp-perks">${perkList(it.perks)}</ul>` : ''}`;
     } else if (kind === 'vehicle') {
@@ -182,6 +183,16 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
     } else if (kind === 'opponent') {
       vis = characterSvg(it.avatar, { size: 84, shirt: it.color, title: it.name });
       body = `<h3>${escapeHtml(it.name)}</h3><p>Contant: ${eur(it.money)}</p><p>${it.career ? `${escapeHtml(it.career.emoji || '')} ${escapeHtml(it.career.name)}` : 'Nog geen carrière'}</p>`;
+    } else if (kind === 'swap') {
+      // de speler met wie je kunt ruilen: zijn beroep, salaris en voordelen, en wat dat voor jullie allebei betekent
+      const c = o.career || it.career || {};
+      const perks = perkList(c.perks);
+      vis = characterSvg(it.avatar, { size: 84, shirt: it.color, title: it.name });
+      body = `<h3>${escapeHtml(it.name)}</h3>
+        <p class="lp-opt-job">${escapeHtml(c.emoji || '')} <b>${escapeHtml(c.name || 'Geen beroep')}</b></p>
+        <p class="lp-opt-price">💶 ${eur(c.salary || 0)} per uitbetaling</p>
+        ${perks ? `<ul class="lp-perks">${perks}</ul>` : ''}
+        <p class="lp-opt-sub">Na de ruil verdien jij ${eur(o.after)} per uitbetaling en ${escapeHtml(it.name)} ${eur(o.theirAfter)}.</p>`;
     } else if (kind === 'insurance') {
       vis = `<span class="lp-vis lp-vis-emoji lp-opt-img" style="--c:#3b82c4">${escapeHtml(it.emoji)}</span>`;
       body = `<h3>${escapeHtml(it.label)}</h3><p>Vergoedt ${Math.round(it.coverage * 100)}% van de schade.</p><p class="lp-opt-price">🛡️ Eenmalige premie ${eur(it.premium)}</p>`;
@@ -193,10 +204,22 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
       <div class="lp-opt-vis">${vis}</div><div class="lp-opt-body">${body}${reason}</div></button>`;
   }
 
-  const CONFIRM = { career: 'Dit beroep kiezen', partner: 'Samen verder', house: 'Kopen', vehicle: 'Kopen', investment: 'Beleggen', fork: 'Deze route', opponent: 'Uitdagen!', insurance: 'Afsluiten' };
+  /** Bij beroep ruilen: het beroep, salaris en de voordelen van de speler die ruilt (jijzelf), boven de keuzes. */
+  function swapSelfHtml(player, self) {
+    const c = self.career;
+    const perks = perkList(c.perks);
+    return `<div class="lp-swap-self"><small>Jouw beroep · ${escapeHtml(player.name)}</small>
+      <h3>${escapeHtml(c.emoji || '')} ${escapeHtml(c.name)}</h3>
+      <p class="lp-opt-price">💶 ${eur(c.salary || 0)} per uitbetaling</p>
+      ${perks ? `<ul class="lp-perks">${perks}</ul>` : ''}
+      <p class="lp-opt-sub">Je verdient nu in totaal ${eur(self.salary)} per uitbetaling (met promoties en voordelen).</p></div>`;
+  }
 
-  /** Laat de speler één optie kiezen (of overslaan). Geeft het id of null. */
-  async function choose({ player, kind, title, text, options, allowSkip }) {
+  const CONFIRM = { career: 'Dit beroep kiezen', partner: 'Samen verder', house: 'Kopen', vehicle: 'Kopen', investment: 'Beleggen', fork: 'Deze route', opponent: 'Uitdagen!', swap: 'Ruilen!', insurance: 'Afsluiten' };
+
+  /** Laat de speler één optie kiezen (of overslaan). Geeft het id of null.
+   *  Met `multi` (verzekeringen) mag je meerdere opties tegelijk aanvinken: dan krijg je een lijst met id's (of null). */
+  async function choose({ player, kind, title, text, options, allowSkip, multi = false, self = null }) {
     const ctx = {
       shirt: player.color,
       gender: genderOf(player.avatar), // man of vrouw: bepaalt welk carrièreplaatje getoond wordt
@@ -208,6 +231,7 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
     const html = `<div class="lp-choose ${compact ? 'lp-choose-compact' : ''}" style="--pc:${player.color}">
       <p class="lp-choose-who">${escapeHtml(player.name)}${compact ? ': Kies je carrière' : ''}</p>
       <h2>${escapeHtml(title)}</h2>${text && !compact ? `<p class="lp-choose-text">${escapeHtml(text)}</p>` : ''}
+      ${self?.career ? swapSelfHtml(player, self) : ''}
       <div class="lp-opt-grid lp-opt-grid-${kind}" data-n="${options.length}">${options.map((o) => optionHtml(kind, o, ctx)).join('')}</div></div>`;
     const buttons = [];
     if (allowSkip) buttons.push({ value: null, label: kind === 'partner' ? 'Liever niet' : 'Overslaan' });
@@ -215,25 +239,41 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
     // selecteren + bevestigen (voor fork direct)
     const grid = bodyEl.querySelector('.lp-opt-grid');
     let selected = null;
+    let selectedMany = [];
     const bar = document.createElement('div');
     bar.className = 'lp-confirm-bar';
-    bar.innerHTML = `<button type="button" class="btn btn-primary" disabled>Kies een optie</button>`;
+    bar.innerHTML = `<button type="button" class="btn btn-primary" disabled>${multi ? 'Kies een of beide' : 'Kies een optie'}</button>`;
     const confirmBtn = bar.querySelector('button');
     bodyEl.insertBefore(bar, bodyEl.querySelector('.lp-modal-buttons') || null);
     grid.addEventListener('click', (e) => {
       const btn = e.target.closest('.lp-opt');
       if (!btn || btn.disabled) return;
       if (kind === 'fork') { close(btn.dataset.id); return; }
+      if (multi) {
+        btn.classList.toggle('lp-opt-selected');
+        btn.setAttribute('aria-pressed', String(btn.classList.contains('lp-opt-selected')));
+        const ids = [...grid.querySelectorAll('.lp-opt-selected')].map((b) => b.dataset.id);
+        selectedMany = options.filter((o) => ids.includes(String(o.id)));
+        const total = selectedMany.reduce((n, o) => n + (o.item?.premium || 0), 0);
+        if (!selectedMany.length) { confirmBtn.disabled = true; confirmBtn.textContent = 'Kies een of beide'; }
+        else if (total > player.money) { confirmBtn.disabled = true; confirmBtn.textContent = `Samen ${eur(total)}: je mist nog ${eur(total - player.money)}`; }
+        else { confirmBtn.disabled = false; confirmBtn.textContent = selectedMany.length > 1 ? `Beide afsluiten voor ${eur(total)}` : `Afsluiten voor ${eur(total)}`; }
+        return;
+      }
       grid.querySelectorAll('.lp-opt').forEach((b) => b.classList.toggle('lp-opt-selected', b === btn));
       selected = options.find((o) => String(o.id) === btn.dataset.id);
       let label = CONFIRM[kind];
       if (kind === 'house' || kind === 'vehicle') label = `${selected.net >= 0 ? `Kopen voor ${eur(selected.net)}` : `Ruilen (je ontvangt ${eur(-selected.net)})`}`;
       if (kind === 'investment') label = `Beleggen voor ${eur(selected.item.cost)}`;
       if (kind === 'insurance') label = `Afsluiten voor ${eur(selected.item.premium)}`;
+      if (kind === 'swap') label = `Ruilen met ${selected.item.name}`;
       confirmBtn.textContent = label;
       confirmBtn.disabled = false;
     });
-    confirmBtn.addEventListener('click', () => { if (selected) close(String(selected.id)); });
+    confirmBtn.addEventListener('click', () => {
+      if (multi) { if (selectedMany.length) close(selectedMany.map((o) => String(o.id))); return; }
+      if (selected) close(String(selected.id));
+    });
     if (kind === 'fork') bar.remove();
     if (options.every((o) => o.disabled) && !allowSkip) {
       // niets mogelijk en niet over te slaan: sluit zonder keuze, zodat het spel nooit blijft hangen

@@ -12,7 +12,7 @@
 // =================================================================
 export const duels = [
   { id: 'bank-40',  title: 'Bank (klein)', winnerFromBank: 40000 },
-  { id: 'bank-80',  title: 'Bank (groot)', winnerFromBank: 80000 },
+  { id: 'bank-80',  title: 'Bank (groot)', winnerFromBank: 60000 },
   { id: 'pay-30',   title: 'Onderling (klein)', loserToWinner: 30000 },
   { id: 'pay-60',   title: 'Onderling (groot)', loserToWinner: 60000 },
   { id: 'mixed',    title: 'Bank + boete', winnerFromBank: 50000, loserToBank: 20000 },

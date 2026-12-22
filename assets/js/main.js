@@ -69,6 +69,7 @@ import { initStudyTimer } from './timer/study-timer.js';
 import { initStudyTimerBadge } from './timer/study-timer-badge.js';
 import { initNoAutofill } from './modules/no-autofill.js';
 import { initValentine } from './valentine/valentine.js';
+import { initHabbit } from './habbit/habbit.js';
 import { initDevPage } from './dev/dev.js';
 
 // Tells the plain <script> watchdog in every page's HTML (right
@@ -179,6 +180,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   safeInit('initLevenspech', initLevenspech);       // games/levenspech.html
   safeInit('initStudyTimer', initStudyTimer);                 // games/wallz.html
   safeInit('initValentine', initValentine);         // valentine.html
+  safeInit('initHabbit', initHabbit);               // habbit-tracker.html
   safeInit('initDevPage', initDevPage);              // dev.html (hidden admin/testing tools)
 
   console.log(`${document.title} — initialized ✅`);

@@ -120,11 +120,11 @@ export function createSetup({ root, statics, getContent, hasSave, onStart, onRes
         <ul>
           <li><strong>Doel:</strong> kom zo rijk mogelijk aan bij je pensioen. Contant geld, je huis, je voertuig, beleggingen en je kinderen tellen mee; leningen gaan eraf.</li>
           <li><strong>Draaien:</strong> sleep het rad in een cirkel en laat los. De uitkomst is het aantal vakjes dat je vooruit gaat.</li>
-          <li><strong>Stopvakjes:</strong> bij een splitsing, de kerk, een carrièrekeuze en het pensioen moet je altijd stoppen. Salarisvakjes betalen ook als je er alleen langs komt.</li>
-          <li><strong>Gezin:</strong> vind een partner (vóór de kerk), trouw en krijg maximaal ${rules.baby.maxChildren} kinderen (met een kleine kans op een twee-eiige tweeling). Het hele gezin rijdt mee; elk voertuig heeft een eigen aantal plekken.</li>
+          <li><strong>Stopvakjes:</strong> bij een splitsing, de kerk, een carrièrekeuze, beroep ruilen, de autohandel, het eerste huis en het pensioen moet je altijd stoppen. Daarna mag je vaak nog een keer draaien. Salarisvakjes betalen ook als je er alleen langs komt.</li>
+          <li><strong>Gezin:</strong> vind een partner (vóór de kerk), trouw (bij de kerk is trouwen verplicht: heb je dan nog geen partner, dan kies je er een) en krijg maximaal ${rules.baby.maxChildren} kinderen (met een kleine kans op een twee-eiige tweeling). Het hele gezin rijdt mee; elk voertuig heeft een eigen aantal plekken. Zit je voertuig vol, dan verdwijnt een kindje spontaan, samen met zijn Levenspech-kaart.</li>
           <li><strong>Onbekende kaarten:</strong> die krijg je op de gele vakjes met het oranje Levenspech-kaartje, bij een bruiloft, bij elke baby en bij het kopen van een huis of voertuig. Wat erop staat zie je pas aan het einde: winst of verlies.</li>
           <li><strong>Cijfers:</strong> koop voor ${eur(rules.numbers.cost)} een cijfer van het rad. Elke keer dat iemand dat cijfer draait, krijg jij ${eur(rules.numbers.payout)}.</li>
-          <li><strong>Verzekeren:</strong> een verzekering vergoedt ${Math.round(rules.insurance.coverage * 100)}% van de schade aan je huis of voertuig.</li>
+          <li><strong>Verzekeren:</strong> een verzekering vergoedt ${Math.round(rules.insurance.coverage * 100)}% van de schade aan je huis of voertuig. Je koopt hem met de knop "Verzekering kopen" tijdens je beurt, voordat je draait.</li>
           <li><strong>Geld:</strong> studenten starten met een lening van de bank, werkenden met eigen startkapitaal. Kun je een verplichte betaling niet doen, dan leent de bank je ${eur(rules.loan.unit)}. Aan het eind betaal je ${eur(rules.loan.repay)} per lening terug.</li>
           <li><strong>Pensioen:</strong> wie als eerste binnenkomt krijgt de hoogste bonus (${eur(rules.retirement.orderBonus[0])}, daarna ${rules.retirement.orderBonus.slice(1).map(eur).join(', ')}).</li>
         </ul>
@@ -167,6 +167,7 @@ export function createSetup({ root, statics, getContent, hasSave, onStart, onRes
   });
 
   function start() {
+    if (players.length < D.minPlayers) return; // Levenspech speel je met minstens twee spelers
     const content = getContent();
     const seen = new Map();
     const setups = players.map((p, i) => {

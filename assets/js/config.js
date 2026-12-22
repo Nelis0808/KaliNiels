@@ -61,6 +61,7 @@ export const siteConfig = {
     // live "Timer"-klok (assets/partials/header.html, study-timer-badge.js);
     // die is geen pagina en staat dus niet in deze lijst.
     { label: 'Studie Timer' , href: 'timer.html' },
+    { label: 'Habit Tracker', href: 'habbit-tracker.html' },
   ],
 
   // Groepen in het "Meer"-menu: één hoofdonderdeel met een uitklapmenu
@@ -88,6 +89,7 @@ export const siteConfig = {
   // Reorder, add, or remove entries freely; the grid re-flows
   // automatically (see assets/css/components/cards.css).
   pages: [
+    { title: 'Habit Tracker', description: 'Je gewoontes per dag in kleur.', href: 'habbit-tracker.html', emoji: '🟩', status: 'available' },
     {
       title: 'Date Ideeën',
       description: 'Wat gaan we doen vandaag/deze maand?',
@@ -723,6 +725,11 @@ export const siteConfig = {
       //   ],
       // },
     ],
+  },
+
+  // Habit tracker (cloudflare/habbit/)
+  habbit: {
+    workerUrl: 'https://habbit-tracker.niels-luijten7.workers.dev',
   },
 
   // Config for the TODO list (assets/js/lijstjes/todo.js).

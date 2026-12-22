@@ -28,7 +28,8 @@
 // startSegments: studenten en werkenden beginnen elk op hun eigen weg.
 // =================================================================
 
-// extraSpin: true = na zo'n vakje (waar je iets moet kiezen of regelen) mag je nog één keer draaien en verder.
+// stop: true = je moet hier altijd stoppen (ook als je worp verder ging); extraSpin: true = na zo'n vakje (waar je iets moet kiezen of regelen) mag je nog één keer draaien en verder.
+// Verzekeren gaat niet meer via een vakje: tijdens je beurt (voor het draaien) gebruik je de knop "Verzekering kopen" (zie ui.js).
 // Zie gameRules.extraSpin.max voor het aantal extra worpen per beurt (0 = uit).
 export const spaceTypes = {
   start:     { label: 'Start',                     emoji: '🏁', color: '#3dae5a', text: 'Start van het spel.' },
@@ -37,21 +38,20 @@ export const spaceTypes = {
   education: { label: 'Opleiding',                 emoji: '🎓', color: '#5b6bd6', text: 'Leren kost geld.' },
   career:    { label: 'Carrière',                  emoji: '💼', color: '#1f9d93', text: 'Kies een beroep.', stop: true, extraSpin: true },
   newjob:    { label: 'Verplicht een nieuwe baan', emoji: '🔄', color: '#17a6b8', text: 'Je moet van baan wisselen. Een baan van een andere speler wordt niet aangeboden.', extraSpin: true },
-  swapjob:   { label: 'Beroep ruilen',             emoji: '🔁', color: '#26a69a', text: 'Kies een andere speler en ruil van beroep.', extraSpin: true },
+  swapjob:   { label: 'Beroep ruilen',             emoji: '🔁', color: '#26a69a', text: 'Hier stop je. Kies een andere speler en ruil van beroep; daarna mag je nog een keer draaien.', stop: true, extraSpin: true },
   payday:    { label: 'Salaris',                   emoji: '💶', color: '#7cc243', text: 'Je salaris wordt uitbetaald, ook als je er alleen langs komt.' },
   card:      { label: 'Levenswegkaart',            emoji: '🃏', color: '#8b55c7', text: 'Trek een Levenswegkaart.' },
   mystery:   { label: 'Onbekende kaart',           emoji: '🃏', color: '#ffe14d', icon: 'levenspech-card', text: 'Je krijgt een onbekende Levenspech-kaart. Pas aan het einde van het spel zie je wat erop staat.' },
-  love:      { label: 'Liefde',                    emoji: '💘', color: '#ee6fa5', text: 'Ontmoet een partner.', extraSpin: true },
-  church:    { label: 'Kerk',                      emoji: '⛪', color: '#f6f1df', text: 'Je gaat (moet) trouwen!.', stop: true, extraSpin: true },
+  love:      { label: 'Liefde',                    emoji: '💘', color: '#ee6fa5', text: 'Ontmoet een partner.' },
+  church:    { label: 'Kerk',                      emoji: '⛪', color: '#f6f1df', text: 'Hier stop je en moet je trouwen. Heb je nog geen partner, dan kies je er nu een.', stop: true, extraSpin: true },
   baby:      { label: 'Gezinsuitbreiding',         emoji: '👶', color: '#6cc3ee', text: 'Er komt een kindje bij.' },
   twins:     { label: 'Tweeling!',                 emoji: '🎉', color: '#4fb0e8', text: 'Een tweeling: twee kindjes tegelijk.' },
-  house:     { label: 'Huizenmarkt',               emoji: '🏠', color: '#ee8a3a', text: 'Koop of ruil je huis.', extraSpin: true },
-  car:       { label: 'Autohandel',                emoji: '🚗', color: '#6f8196', text: 'Koop of ruil je voertuig.', extraSpin: true },
-  insurance: { label: 'Verzekeraar',               emoji: '🛡️', color: '#3b82c4', text: 'Verzeker je huis en/of voertuig: de verzekering vergoedt een deel van de schade.', extraSpin: true },
-  invest:    { label: 'Beleggen',                  emoji: '📈', color: '#38b88f', text: 'Zet geld in voor later.', extraSpin: true },
+  house:     { label: 'Huizenmarkt',               emoji: '🏠', color: '#f6f1df', text: 'Er zijn twee huizenvakjes. Bij het eerste stop je en is een huis kopen verplicht. Bij het tweede stop je niet: alleen als je er precies op landt mag je je huis ruilen (niet verplicht).', extraSpin: true },
+  car:       { label: 'Autohandel',                emoji: '🚗', color: '#6f8196', text: 'Er is maar één autohandel en daar stop je altijd. Koop of ruil je voertuig, of sla over.', stop: true, extraSpin: true },
+  invest:    { label: 'Beleggen',                  emoji: '📈', color: '#38b88f', text: 'Zet geld in voor later.' },
   duel:      { label: 'Duel',                      emoji: '⚔️', color: '#e8743b', text: 'Daag een medespeler uit: hoogste worp wint, of kies rood of zwart en win geld van je tegenstander.' },
   event:     { label: 'Gebeurtenis',               emoji: '⭐', color: '#f4d03f', text: 'Er gebeurt "iets" bijzonders.' },
-  fork:      { label: 'Splitsing',                 emoji: '🔀', color: '#ffffff', text: 'Kies je route. Je moet hier stoppen.', stop: true, extraSpin: true },
+  fork:      { label: 'Splitsing',                 emoji: '🔀', color: '#ffffff', text: 'Kies je route. Je stopt hier even om te kiezen; je resterende stappen lopen daarna gewoon door.' },
   retire:    { label: 'Pensioen',                  emoji: '🌴', color: '#27b7c4', text: 'Het einde van het spel.', stop: true },
 };
 
@@ -65,12 +65,12 @@ const BONUS_TEXTS = {
         ['Krantenwijk', 'Je ging slapen met een doezoe, werd wakker met het begin van een ton.'],
         ['Je oude schoolboeken zijn verkocht!', 'Je oude schoolboeken vinden een nieuw slachtoffer.'],
         ['Verkoop van planten', 'Je verkoopt de planten die je partner heeft meegenomen vanuit bardienst.'],
-        ['Oom DUO', 'Ome DUO is dit jaar wel erg lief voor je.']],
+        ['Ome DUO', 'Ome DUO is dit jaar wel erg lief voor je.']],
   mid: [['Bonus', 'Je baas is trots op je werk.'],
         ['Beurswinst', 'Je aandelen stegen deze maand flink.'],
         ['Subsidie', 'Je verduurzaamt je huis en krijgt subsidie.'],
         ['Opslag', 'Je onderhandelt succesvol over je welverdiende loon.'],
-        ['Schadevergoeding', 'Je laat thee over je been vallen, maar klaagt het bedrijf aan.'],
+        ['Schadevergoeding', 'Je bent een Karen en klaagt succesvol een bedrijf aan vanwege matige service.'],
         ['Belastingvoordeel', 'Je aangifte pakt gunstig uit voor het eerst.']],
   late: [['Bedrijfsverkoop', 'KaliNiels wordt overgekocht.'],
         ['Kunstwerk verkocht', "Je 'color on number' levert ineens iets op."],
@@ -82,10 +82,11 @@ const BONUS_TEXTS = {
 const EXPENSE_TEXTS = {
   early: [['Concert', 'Tickets voor Taylor Swift worden steeds duurder...'],
         ['Oortjes kapot', 'Ze gingen in je broekzak de wasmachine in. Gelukkig heb een goede verzekering die nu nergens meer aan te schaffen is...'],
-        // ['Tandarts', 'Ondanks alle voorzorgmaatregelen bloedt je tandvlees en heb je gaatjes...'],
+        ['Tandarts', 'Ondanks alle voorzorgmaatregelen bloedt je tandvlees en heb je gaatjes...'],
+        ['Vermiste oliebollen', 'Je honden eten oliebollen op, jij zit zonder oliebollen en een dure rekening...'],
         ['Studieboeken', 'Duurder dan een weekendje weg...'], 
         ['Fiets weg', 'Anne is er zonder overleg mee vandoor gegaan en je fiets is foetsie...'],
-        ["Opslag kosten Oma's", "De oma's vragen plots opslag kosten..."],
+        ["Opslag kosten Oma's", "De oma's vragen plots opslag kosten voor de uitzet..."],
         ['Je betaald de vakantie voor je zusje', 'Gelukkig heeft ze geen dure smaak hoor...']],
   mid: [['Kosten Frank Visser', 'Een geschil met de buren loopt uit de hand...'],
         ['Vakantie naar Australië!', 'Reizen kost eenmaal geld... Gelukkig is het deels gesponsord!'],
@@ -97,17 +98,17 @@ const EXPENSE_TEXTS = {
         ['Bitcoin gekraakt', 'Quantum computers hebben je Bitcoin-account gehackt...'],
         ['Je huis overstroomt', 'Een flinke lekkage zorgt voor grote problemen...'],
         ['Slecht advies', 'Je adviseur belegde in een luchtkasteel.'],
-        ['Vleesjes deal', "Je koopt het 'unlimited vleesjes' pakket, dit haal je er dubbel en dwars uit..."],
-        ['Sushi deal', "Je koopt het 'unlimited sushi' pakket, dit haal je er dubbel en dwars uit..."]],
+        ['Vleesjes deal', "Je koopt het 'unlimited vleesjes' pakket, duur... maardit haal je er dubbel en dwars uit..."],
+        ['Sushi deal', "Je koopt het 'unlimited sushi' pakket, duur... maar dit haal je er dubbel en dwars uit!"]],
 };
 const DAMAGE_TEXTS = {
   house: { early: [['Lekkende kraan', 'De loodgieter rekent voorrijkosten duurder dan je kraan zelf...']],
-        mid: [['Lekkage!', 'De muren lekken en de vloer van je slaapkamer is nat...'], ['Inbraak', 'Ze namen de tv en al het lekker wat het had gekocht...']],
+        mid: [['Lekkage', 'De muren lekken en de vloer van je slaapkamer is nat...'], ['Inbraak', 'Ze namen de tv en al het lekkers wat je net had gekocht...']],
         late: [['Stormschade', 'Een storm rukt de helft van het dak...'], ['Brand in de schuur', 'De brandweer was snel, maar niet snel genoeg...']]
   },
-  vehicle: { early: [['Autopech', 'De auto schakelt niet meer...']],
+  vehicle: { early: [['Autopech', 'De auto schakelt niet meer goed...']],
             mid: [['Aanrijding', 'De auto voor je op de rotonde stond ineens in de weg...'], ['Paaltje', 'Opeens stak een paaltje over...']],
-            late: [['Total loss', 'Je voertuig is total loss gereden tijdens een slipcursus...'], ['Motorschade', 'Je auto is overleden...']] },
+            late: [['Nieuwe banden', 'Je hebt nieuwe banden nodidg na een slipcursus...'], ['Total loss', 'Je auto is overleden...']] },
 };
 
 // vaste reeks, zodat het bord elke keer hetzelfde is
@@ -207,7 +208,7 @@ export const board = {
     seg({ id: 'studie', label: 'Studieroute', stage: 'early', theme: 'youth', payday: false, lift: 16,
       points: [[150, 1540], [390, 1640], [610, 1590], [770, 1470], [920, 1350], [1130, 1275], [1350, 1310], [1500, 1440], [1640, 1560], [1800, 1650], [1920, 1760]],
       n: 23, next: ['volwassen'], must: ['mystery'],
-      fixed: { 0: S('start', { title: 'Start: student', text: 'Hier begint je studentenleven.' }), 1: bonusSpace('early'), 4: eduSpace(5000, 'OV-kosten worden steeds duurder en gevaarlijker...', 'Je Coach,- en Longchamp tas, inclusief laptop, wordt gestolen...'), 8: S('mystery'),
+      fixed: { 0: S('start', { title: 'Start: student', text: 'Hier begint je studentenleven.' }), 1: bonusSpace('early'), 4: eduSpace(5000, 'Het OV wordt steeds duurder en gevaarlijker...', 'Je OV-kaart, je Coach,- en Longchamp tas, inclusief je laptop, worden gestolen...'), 8: S('mystery'),
         11: eduSpace(10000, 'Collegegeld en kamerhuur...', 'Het eerste studiejaar: collegegeld, boeken, een studentenkamer en Aperol Spritz.'), 14: S('duel'), 16: eduSpace(15000, 'Studiejaar 2', 'Collegegeld, boeken, levensonderhoud en nog meer Aperol Spritz.'), 19: eduSpace(15000, 'Afstudeerjaar', 'Een stage, een scriptie, cursus omgaan met stress en een dure toga voor de uitreiking.'),
         '-1': S('career', { filter: 'study', mandatory: true, title: 'Afstuderen!', text: 'Je hebt na vele jaren eindelijk je diploma. Kies je eerste carrière.' }) } }),
     seg({ id: 'werk', label: 'Werkroute', stage: 'early', theme: 'plain', payday: false,
@@ -263,7 +264,7 @@ export const board = {
     seg({ id: 'gezin', stage: 'mid', theme: 'family',
       points: [[390, 440], [600, 340], [830, 400], [1040, 320], [1220, 370]],
       n: 10, next: ['veilig', 'risico', 'avontuur'], must: ['car', 'baby', 'baby', 'twins', 'insurance'],
-      // vakje 3: hier moet je stoppen en een huis kopen (bij te weinig geld leent de bank een hypotheek)
+      // het eerste huis (na de volgorde-aanpassing onderaan dit bestand op vakje 3, direct na het salaris): hier moet je stoppen en een huis kopen (bij te weinig geld leent de bank een hypotheek)
       fixed: { 2: S('house', { mandatory: true, stop: true, title: 'Een huis is verplicht', text: 'Je gezin heeft een dak nodig. Hier stop je en koop je een huis (de bank helpt zo nodig met een hypotheek).' }), '-1': fork('Veilig, risico of avontuur?', 'Veilig: salaris, gezin en een verzekering. Risico: beleggen en schade. Avontuur: duelleren en onbekende kaarten.', [
         { segment: 'veilig', label: 'Veilig', emoji: '🏡', text: 'Meer salaris, kinderen en een autohandel.' },
         { segment: 'risico', label: 'Risico', emoji: '🎰', text: 'Beleggen: veel winst of veel verlies.' },
@@ -341,6 +342,37 @@ export const board = {
     { text: 'PENSIOEN', x: 780, y: 440, size: 40 },
   ],
 };
+
+// Volgorde-aanpassingen na het genereren (de willekeurige reeks en de rest van het bord blijven daardoor ongewijzigd):
+//  · Gezin & wonen: eerst het salaris, dan het (verplichte) eerste huis
+//  · Gezin & wonen: eerst het salaris, dan de autohandel, direct gevolgd door de verzekeraar
+{
+  const swapSpaces = (segId, i, j, typeI, typeJ) => {
+    const sg = board.segments.find((x) => x.id === segId);
+    if (sg?.spaces[i]?.type === typeI && sg.spaces[j]?.type === typeJ) [sg.spaces[i], sg.spaces[j]] = [sg.spaces[j], sg.spaces[i]];
+    else console.warn(`Levenspech: vakjes ${i} en ${j} in ${segId} konden niet worden omgedraaid`);
+  };
+  swapSpaces('gezin', 2, 3, 'house', 'payday');
+  swapSpaces('gezin', 4, 7, 'car', 'payday');
+}
+
+// Bordcorrecties (ook ná het genereren, zodat de willekeurige reeks en de rest van het bord ongewijzigd blijven):
+//  · Er is maar ÉÉN autohandel (in Gezin & wonen, een verplichte stop; in de keuze zelf mag je wel overslaan): de andere worden gewone kaarten.
+//  · Er zijn maar TWEE huizenvakjes: het eerste (Gezin & wonen) is verplicht en je stopt er; het tweede (Gezin, latere jaren) is niet verplicht en je stopt er niet.
+//  · Er is geen verzekeraar-vakje meer: verzekeringen koop je via de knop tijdens je beurt.
+{
+  const toCard = (segId, type) => {
+    const sg = board.segments.find((x) => x.id === segId);
+    let n = 0;
+    sg?.spaces.forEach((sp, i) => { if (sp.type === type) { sg.spaces[i] = { type: 'card' }; n += 1; } });
+    if (!n) console.warn(`Levenspech: geen ${type}-vakje gevonden in ${segId} om te vervangen`);
+  };
+  toCard('veilig', 'car');
+  toCard('later', 'car');
+  toCard('later', 'house');
+  toCard('gezin', 'insurance');
+  toCard('gezin2', 'insurance');
+}
 
 // Regel: na de kerk komen geen liefde-vakjes meer (je hebt dan al een partner gekozen of niet meer te kiezen).
 // Een liefde-vakje dat per ongeluk na de kerk valt, wordt een gewone kaart.

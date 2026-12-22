@@ -22,15 +22,15 @@
 // =================================================================
 export const vehicles = [
   { id: 'mini', name: 'Mini Cooper', emoji: '🚗', art: 'mini', price: 30000, resale: 10000, capacity: 4,
-    description: 'Klein, kek en wendbaar. Met z’n vieren is het gezellig knus.',
+    description: "Klein, cute, wendbaar en verassend snel. Je merkt wel als je met z'n vieren aan het rijden bent...",
     seats: [{ x: 52.5, y: 40, s: 11 }, { x: 44, y: 40, s: 11 }, { x: 31, y: 42, s: 9.5 }, { x: 23.5, y: 42, s: 9 }], perks: [] },
-  { id: 'minivan', name: 'Minivan', emoji: '🚐', art: 'minivan', price: 55000, resale: 25000, capacity: 6,
-    description: 'Drie rijen stoelen, een schuifdeur en altijd kruimels.',
+  { id: 'minivan', name: 'Lucy', emoji: '🚐', art: 'minivan', price: 55000, resale: 25000, capacity: 6,
+    description: 'De bus die jarenlang in de tuin staat is eindelijk opgeknapt...',
     seats: [{ x: 74, y: 44, s: 16 }, { x: 63, y: 44, s: 16 }, { x: 52, y: 46, s: 13.5 }, { x: 41, y: 46, s: 13.5 }, { x: 30, y: 47, s: 12.5 }, { x: 20, y: 47, s: 12 }], perks: [] },
-  { id: 'sports', name: 'Sportwagen', emoji: '🏎️', art: 'sports', price: 200000, resale: 100000, capacity: 2, mystery: 2,
+  { id: 'sports', name: 'Sportwagen', emoji: '🏎️', art: 'sports', price: 250000, resale: 100000, capacity: 2, mystery: 2,
     description: 'Snel, laag en luid. Er passen maar twee mensen in: ideaal voor een stel zonder kinderen. Levert twee Levensweg-kaarten op.',
-    seats: [{ x: 61, y: 42, s: 16 }, { x: 49, y: 42, s: 16 }], perks: [{ type: 'finalBonus', amount: 20000 }] },
+    seats: [{ x: 61, y: 42, s: 16 }, { x: 49, y: 42, s: 16 }], perks: [] },
   { id: 'motor', name: 'Motor met zijspan', emoji: '🏍️', art: 'motor', price: 20000, resale: 10000, capacity: 2, mystery: 1, noChildren: true,
-    description: 'De wind door je haar. In het zijspan past nog één passagier, maar kinderen kunnen er niet mee.',
+    description: 'De wind door je haar (als je die nog hebt). In het zijspan past nog één passagier, maar kinderen kunnen er niet mee.',
     seats: [{ x: 66, y: 34, s: 16 }, { x: 29, y: 42, s: 15 }], perks: [] },
 ];

@@ -99,6 +99,30 @@ export function createScenes({ vehicleDefOf, houseDefOf }) {
     const def = vehicleDefOf(p);
     return ctx.add(playerVehicleHtml(p, def, { passengers }), `left:${left}px;bottom:${GROUND - 8}px;width:${width}px`);
   };
+  // Blikken die achter een rijdende auto over de grond slepen: elk touwtje zwaait een klein stukje omhoog, valt neer (klap),
+  // stuitert nog een keer iets lager en ligt dan even stil. Elk blik heeft een eigen tempo en begint ergens anders in de cyclus.
+  const bounceCans = (cansEl) => [...cansEl.querySelectorAll('.lp-can-arm')].flatMap((arm, i) => {
+    const lift = [9, 7, 6, 5][i % 4]; // graden: het blik dichtbij de bumper springt minder hoog dan het verste
+    const opts = { duration: [560, 640, 500, 720][i % 4], iterations: Infinity, delay: -i * 170 };
+    const hop = [
+      { transform: 'rotate(0deg)', offset: 0, easing: 'ease-out' },
+      { transform: `rotate(${lift}deg)`, offset: 0.22, easing: 'ease-in' },
+      { transform: 'rotate(0deg)', offset: 0.44, easing: 'ease-out' },
+      { transform: `rotate(${lift * 0.45}deg)`, offset: 0.62, easing: 'ease-in' },
+      { transform: 'rotate(0deg)', offset: 0.78 },
+      { transform: 'rotate(0deg)', offset: 1 },
+    ];
+    const tumble = [
+      { transform: 'rotate(0deg)', offset: 0, easing: 'ease-out' },
+      { transform: 'rotate(-16deg)', offset: 0.22, easing: 'ease-in' },
+      { transform: 'rotate(5deg)', offset: 0.44, easing: 'ease-out' },
+      { transform: 'rotate(-8deg)', offset: 0.62, easing: 'ease-in' },
+      { transform: 'rotate(0deg)', offset: 0.78 },
+      { transform: 'rotate(0deg)', offset: 1 },
+    ];
+    const can = arm.querySelector('.lp-can');
+    return [arm.animate(hop, opts), ...(can ? [can.animate(tumble, opts)] : [])];
+  });
   const walkTo = (ctx, el, dx, ms, bob = 5) => {
     const steps = Math.max(2, Math.round((ms / 250)));
     const frames = Array.from({ length: steps * 2 + 1 }, (_, i) => ({ transform: `translate(${(dx * i) / (steps * 2)}px, ${i % 2 ? -bob : 0}px)` }));
@@ -150,8 +174,11 @@ export function createScenes({ vehicleDefOf, houseDefOf }) {
     ]);
     await Promise.all([ctx.anim(a, [{ opacity: 1 }, { opacity: 0 }], 250), ctx.anim(b, [{ opacity: 1 }, { opacity: 0 }], 250)]);
     car.innerHTML = playerVehicleHtml(p, vehicleDefOf(p), { passengers: family });
-    ctx.setCaption('🚗 Op huwelijksreis! De blikken rammelen mee…');
-    canAnims.forEach((a) => { a.updatePlaybackRate(4); });
+    ctx.setCaption('🚗 Op huwelijksreis! De blikken stuiteren over de weg…');
+    // het rustige wiebelen stopt: de blikken slepen over de grond en stuiteren licht op en neer (sneller naarmate de auto sneller gaat)
+    canAnims.forEach((a) => a.cancel());
+    const bounce = reduced() ? [] : bounceCans(cans);
+    [[0, 0.8], [450, 1.2], [950, 1.7]].forEach(([t, r]) => setTimeout(() => bounce.forEach((a) => { try { a.updatePlaybackRate(r); } catch { /* al weg */ } }), t));
     const drive = [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: `translateX(${STAGE_W}px)` }];
     ctx.burst(['🎶', '🌸', '🎉'], CAR_LEFT - 10, 150, 8);
     await Promise.all([ctx.anim(car, drive, 1900, { easing: 'ease-in' }), ctx.anim(cans, drive, 1900, { easing: 'ease-in' })]);
@@ -219,7 +246,8 @@ export function createScenes({ vehicleDefOf, houseDefOf }) {
     // de ooievaar kijkt naar rechts en vliegt ook naar rechts; het bundeltje hangt aan zijn snavel
     const stork = ctx.add(storkSvg(), 'left:-190px;top:24px;width:170px');
     const bundleW = added.length > 1 ? 70 : 46;
-    const bundle = ctx.add(bundleSvg(added.length), `left:-48px;top:44px;width:${bundleW}px`);
+    // de knoop van de zak zit nu op de punt van de snavel (snavelpunt: x -32 in de scène), zodat hij hem echt vasthoudt
+    const bundle = ctx.add(bundleSvg(added.length, added.map((c) => c.gender)), `left:${-39 - bundleW / 2}px;top:44px;width:${bundleW}px`);
     bundle.style.transformOrigin = '50% 0';
     ctx.setCaption(added.length > 1 ? '🕊️ De ooievaar brengt een tweeling…' : '🕊️ De ooievaar brengt iets moois…');
     const toCar = 310;

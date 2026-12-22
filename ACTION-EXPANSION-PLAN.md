@@ -782,8 +782,10 @@ put its id in `wrangler.toml`, `npx wrangler deploy`, then put
 5. Put the Worker URL in `assets/js/levenspech/config/images.js` → `workerUrl`.
 6. Log in on the site, open Levenspech → dev-pagina → Levenspech-beheer → 🖼️ Afbeeldingen.
 
-**Image naming** (`<kind>_<id>.<ext>`; `-` in an id becomes `_`): `career_pilot.png`,
-`money_500.png`, `house_villa.png`, `card_car_repair.png`, `vehicle_minivan.png`.
+**Image naming:** careers are `male_<id>.<ext>` and `female_<id>.<ext>` (`male_pilot.png`).
+Everything else is `<kind>_<id>.<ext>` (`-` in an id becomes `_`): `money_5000.png`,
+`house_villa.png`, `card_m_bonus.png`, `vehicle_minivan.png`. Money images are drawn inside
+the circle of the bill, tinted with its colour. Full list: `LEVENSPECH-PNG-NAMES.md`.
 A file with such a name is used automatically; dev-pagina → Levenspech-beheer can also assign any uploaded file
 to any slot. Order of preference: custom Cloudflare image (logged in) → `image` field in
 the config (https link or `assets/...` project path) → built-in drawing/emoji.

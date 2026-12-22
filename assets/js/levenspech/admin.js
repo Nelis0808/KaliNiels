@@ -149,7 +149,7 @@ export function openAdmin({ container, store, statics, getContent, allSlots, onC
     const kinds = [['careers', 'career'], ['lifeCards', 'card'], ['houses', 'house'], ['vehicles', 'vehicle'], ['money', 'money']];
     return `
       ${!isRemoteConfigured() ? `<div class="lp-ad-warn">⚠️ De Levenspech-Worker is nog niet gekoppeld. Zet in <code>assets/js/levenspech/config/images.js</code> bij <code>workerUrl</code> je eigen Worker-adres (zie ACTION-EXPANSION-PLAN.md §2.14). Tot die tijd gebruikt het spel de ingebouwde plaatjes en kun je geen plaatjes uploaden.</div>` : ''}
-      <p class="lp-ad-help">Elk onderdeel heeft een vaste bestandsnaam: <code>house_villa.png</code>, <code>card_car_repair.png</code>, <code>vehicle_minivan.png</code>. Carrières en geld hebben een man- en een vrouwversie, passend bij het gekozen karakter: <code>male_pilot.png</code> en <code>female_pilot.png</code>, <code>male_money_500.png</code> en <code>female_money_500.png</code>. (De oude namen <code>career_pilot.png</code> en <code>money_500.png</code> blijven als terugval werken.) Een geüpload bestand met die naam wordt vanzelf gebruikt (alleen als je bent ingelogd). Zonder plaatje, of bij een fout, zie je de ingebouwde tekening, net als wanneer je niet bent ingelogd.</p>
+      <p class="lp-ad-help">Elk onderdeel heeft een vaste bestandsnaam: <code>house_villa.png</code>, <code>card_car_repair.png</code>, <code>vehicle_minivan.png</code>. Geld heet <code>money_500.png</code> (dit komt in het rondje van het biljet, in de kleur van het biljet). Alleen carrières hebben een man- en een vrouwversie, passend bij het gekozen karakter: <code>male_pilot.png</code> en <code>female_pilot.png</code>. Een geüpload bestand met die naam wordt vanzelf gebruikt (alleen als je bent ingelogd). Zonder plaatje, of bij een fout, zie je de ingebouwde tekening, net als wanneer je niet bent ingelogd.</p>
       ${kinds.map(([list, kind]) => `<details class="lp-ad-imgsec" ${tab === 'images' && list === 'careers' ? 'open' : ''}><summary>${LISTS[list].label} <small>(${current(list).length})</small></summary>
         <ul class="lp-ad-list">${current(list).flatMap((it) => (GENDER_KINDS.has(kind) ? ['m', 'f'] : [null]).map((gender) => [it, gender])).map(([it, gender]) => {
     const slot = slotFor(kind, it, gender);
@@ -208,6 +208,7 @@ export function openAdmin({ container, store, statics, getContent, allSlots, onC
       fields = `${textField('name', 'Naam', item.name, 'required maxlength="40"')}${textField('emoji', 'Icoon (emoji)', item.emoji, 'maxlength="4"')}
         <label class="lp-ad-field">Omschrijving<textarea name="description" rows="2" maxlength="300">${escapeHtml(item.description || '')}</textarea></label>
         ${numField('salary', 'Salaris per uitbetaling (€)', item.salary, 'min="0" step="500" required')}${numField('bonus', 'Startbonus (€, optioneel)', item.bonus || 0, 'min="0" step="500"')}
+        <label class="lp-ad-field">Grappig ontslagbericht (bv. "Je was een dokter, maar je opereerde de verkeerde patiënt.")<textarea name="fireMessage" rows="2" maxlength="220">${escapeHtml(item.fireMessage || '')}</textarea></label>
         <label class="lp-ad-field">Beschikbaar na<select name="requires">${opt('any', 'Beide routes', item.requires)}${opt('study', 'Alleen na studie', item.requires)}${opt('work', 'Alleen na direct werken', item.requires)}</select></label>
         <label class="lp-ad-field">Kleur<input type="color" name="color" value="${/^#[0-9a-f]{6}$/i.test(item.color || '') ? item.color : '#4a90d9'}"></label>${perksEditor(item.perks)}`;
     } else if (list === 'lifeCards') {
@@ -277,7 +278,7 @@ export function openAdmin({ container, store, statics, getContent, allSlots, onC
       const field = PERK_TYPES[type].fields[0];
       return { type, [field]: Number(row.querySelector('[data-perk-value]').value) };
     });
-    if (list === 'careers') Object.assign(out, { name: get('name'), emoji: get('emoji'), description: get('description'), salary: Number(get('salary')), bonus: Number(get('bonus') || 0), fireReason: get('fireReason') || '', requires: get('requires'), color: get('color'), perks });
+    if (list === 'careers') Object.assign(out, { name: get('name'), emoji: get('emoji'), description: get('description'), salary: Number(get('salary')), bonus: Number(get('bonus') || 0), fireReason: item.fireReason || '', fireMessage: String(get('fireMessage') || '').trim(), requires: get('requires'), color: get('color'), perks });
     if (list === 'lifeCards') {
       Object.assign(out, { title: get('title'), description: get('description'), money: Number(get('money') || 0), category: get('category'), emoji: get('emoji') || undefined, weight: Number(get('weight') ?? 1), stage: get('stage') || 'any' });
       if (get('damage')) { out.damage = get('damage'); if (get('damage') === 'house') out.requires = 'house'; else if (get('requires')) out.requires = get('requires'); else delete out.requires; } else { delete out.damage; if (get('requires')) out.requires = get('requires'); else delete out.requires; }

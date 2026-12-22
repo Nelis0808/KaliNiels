@@ -48,16 +48,31 @@ export function characterInner(a, { shirt = '#3b82f6', kind = 'adult' } = {}) {
   else if (acc === 'crown') accessory = '<path d="M19 15 L22 3 L28 11 L32 1 L36 11 L42 3 L45 15Z" fill="#f5c518" stroke="#c8981a" stroke-width="1"/>';
   else if (acc === 'headband') accessory = `<path d="M17 21 Q32 12 47 21" fill="none" stroke="${shirt}" stroke-width="4.5" stroke-linecap="round"/>`;
 
+  // Kinderen: een jongetje is stoerder (dikkere wenkbrauwen, plukje haar, streepjestrui), een meisje vrouwelijker (wimpers, strik, kraagje)
+  const boy = kind === 'child' && a.gender === 'm';
+  const girl = kind === 'child' && a.gender === 'f';
+  let genderFace = '';
+  let genderTop = '';
+  let genderShirt = '';
+  if (boy) {
+    genderFace = `<path d="M21.5 21.8 L29.5 20.6 M34.5 20.6 L42.5 21.8" stroke="${shade(hair, -0.2)}" stroke-width="2.4" stroke-linecap="round" fill="none"/>`;
+    if (style === 'short' && acc !== 'cap') genderTop = `<path d="M30 9.5 Q28 3.5 34 4.5 Q32.5 7 35 9.5Z" fill="${hair}"/>`;
+    genderShirt = `<path d="M10.5 56 Q32 51 53.5 56 M9.5 61 Q32 56 54.5 61" stroke="#fff" stroke-opacity=".55" stroke-width="2.6" fill="none"/>`;
+  } else if (girl) {
+    genderFace = acc === 'sunglasses' ? '' : '<path d="M23.6 25 L21.9 23.4 M26 24.2 L26 22.2 M28.4 25 L30.1 23.4 M35.6 25 L33.9 23.4 M38 24.2 L38 22.2 M40.4 25 L42.1 23.4" stroke="#222" stroke-width="1.1" stroke-linecap="round" fill="none"/><path d="M28 33.4 Q32 37.8 36 33.4" fill="none" stroke="#e0607a" stroke-width="1.2" stroke-linecap="round"/>';
+    if (acc !== 'headband') genderTop = '<g><path d="M20 12.5 L11.5 7 L12.5 18Z M20 12.5 L28.5 7 L27.5 18Z" fill="#ff5fa2" stroke="#d93a85" stroke-width=".8" stroke-linejoin="round"/><circle cx="20" cy="12.5" r="2.8" fill="#e0407f"/></g>';
+    genderShirt = '<path d="M17 47 Q20 53 25 49 Q28.5 54 32 50 Q35.5 54 39 49 Q44 53 47 47 Q44 44 32 43.5 Q20 44 17 47Z" fill="#fff" fill-opacity=".85"/>';
+  }
   const cheeks = kind === 'adult' ? '' : '<circle cx="22.5" cy="31" r="3" fill="#ff8aa0" opacity=".55"/><circle cx="41.5" cy="31" r="3" fill="#ff8aa0" opacity=".55"/>';
   const eyes = acc === 'sunglasses' ? '' : `<circle cx="26" cy="26.5" r="${kind === 'adult' ? 1.9 : 2.4}" fill="#222"/><circle cx="38" cy="26.5" r="${kind === 'adult' ? 1.9 : 2.4}" fill="#222"/>`;
   return `${back}
-    <path d="M8 64 Q9 45 32 43 Q55 45 56 64Z" fill="${shirt}"/>
+    <path d="M8 64 Q9 45 32 43 Q55 45 56 64Z" fill="${shirt}"/>${genderShirt}
     <path d="M25 43 Q32 50 39 43" fill="${shade(skin, -0.12)}"/>
     <rect x="27" y="36" width="10" height="9" rx="3" fill="${dark}" opacity=".55"/>
     <circle cx="32" cy="27" r="15" fill="${skin}"/>
-    ${cheeks}${eyes}
+    ${cheeks}${eyes}${genderFace}
     <path d="M27 33 Q32 37.5 37 33" fill="none" stroke="#7a3b2e" stroke-width="1.8" stroke-linecap="round"/>
-    ${front}${accessory}`;
+    ${front}${genderTop}${accessory}`;
 }
 
 export function characterSvg(a, opts = {}) {
@@ -271,7 +286,7 @@ export function houseSvg(def, { className = 'lp-house', title = '' } = {}) {
 // ---------------------------------------------------------------
 // Biljetten (vak van 160 × 76): vereenvoudigd, eigen ontwerp
 // ---------------------------------------------------------------
-export function moneySvg(d, { className = 'lp-note' } = {}) {
+export function moneySvg(d, { className = 'lp-note', image = null } = {}) {
   const c = d.color || '#e8dca8';
   const label = String(d.name || d.value).replace('€ ', '');
   const id = uid('mn');
@@ -281,7 +296,12 @@ export function moneySvg(d, { className = 'lp-note' } = {}) {
     <rect x="1" y="1" width="158" height="74" rx="8" fill="url(#${id})"/>
     <rect x="7" y="7" width="146" height="62" rx="5" fill="none" stroke="${shade(c, -0.4)}" stroke-width="1.2" stroke-dasharray="4 3"/>
     <circle cx="80" cy="38" r="19" fill="${shade(c, 0.35)}" stroke="${shade(c, -0.4)}" stroke-width="1.5"/>
-    <circle cx="80" cy="33" r="7" fill="${shade(c, -0.3)}"/><path d="M66 52 Q80 38 94 52Z" fill="${shade(c, -0.3)}"/>
+    ${image ? `<clipPath id="${id}c"><circle cx="80" cy="38" r="18.25"/></clipPath>
+    <g clip-path="url(#${id}c)" style="isolation:isolate">
+      <circle cx="80" cy="38" r="19" fill="${d.tint === false ? 'none' : c}"/>
+      <image class="lp-note-photo" href="${escapeHtml(image)}" x="61" y="19" width="38" height="38" preserveAspectRatio="xMidYMid slice"${d.tint === false ? '' : ' style="mix-blend-mode:multiply"'}/>
+    </g>` : ''}
+    <g class="lp-note-person"${image ? ' display="none"' : ''}><circle cx="80" cy="33" r="7" fill="${shade(c, -0.3)}"/><path d="M66 52 Q80 38 94 52Z" fill="${shade(c, -0.3)}"/></g>
     <text x="14" y="25" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="15" fill="${shade(c, -0.6)}">${escapeHtml(label)}</text>
     <text x="146" y="63" text-anchor="end" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="15" fill="${shade(c, -0.6)}">${escapeHtml(label)}</text>
     <text x="80" y="71" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-size="6.5" letter-spacing="1.5" fill="${shade(c, -0.5)}">LEVENSPECH · SPEELGELD</text>
@@ -389,19 +409,21 @@ export const SCENERY_TYPES = Object.keys(SCENERY);
 
 // ---------------------------------------------------------------
 // Trouwauto-blikken: lege conservenblikken met bloemen erin, aan touwtjes achter de bumper (zie scènes: trouwen).
+// Elk touwtje + blik zit in een groep (lp-can-arm) die om de bumper kan draaien: zo kan het blik opspringen terwijl het touwtje vast blijft zitten.
 // De touwtjes hangen aan de rechterkant (de bumper van een auto die naar rechts kijkt); de blikken liggen op de grond erachter.
 // ---------------------------------------------------------------
 export function cansSvg() {
   const cans = [[74, 11], [57, 10], [40, 12], [22, 10]];
   const flowers = [['#ff6fa8', '#ffd34d', '#fff'], ['#fff', '#ff9a3c', '#ff6fa8'], ['#ffd34d', '#ff6fa8', '#b57bee'], ['#ff9a3c', '#fff', '#ff6fa8']];
   return `<svg viewBox="0 0 96 22" width="125" height="28.6" aria-hidden="true" overflow="visible">${cans.map(([x, y], i) => `
+    <g class="lp-can-arm" style="transform-origin:90px 3px;transform-box:view-box">
     <path d="M90 3 Q${(90 + x) / 2} ${y + 8} ${x} ${y + 1}" fill="none" stroke="#e9e2cf" stroke-width="0.9"/>
     <g class="lp-can" style="transform-origin:${x}px ${y + 9}px;transform-box:view-box">
       <rect x="${x - 5}" y="${y}" width="10" height="9" rx="1.6" fill="#d6dbe1" stroke="#98a1ac" stroke-width=".7"/>
       <rect x="${x - 5}" y="${y + 3}" width="10" height="3" fill="#f3efe2"/>
       <ellipse cx="${x}" cy="${y}" rx="5" ry="1.4" fill="#eef1f4" stroke="#98a1ac" stroke-width=".6"/>
       ${flowers[i].map((c, k) => `<g><path d="M${x - 3 + k * 3} ${y} v-3" stroke="#4aa564" stroke-width=".7"/><circle cx="${x - 3 + k * 3}" cy="${y - 4}" r="1.9" fill="${c}"/><circle cx="${x - 3 + k * 3}" cy="${y - 4}" r=".7" fill="#ffd34d"/></g>`).join('')}
-    </g>`).join('')}</svg>`;
+    </g></g>`).join('')}</svg>`;
 }
 
 // ---------------------------------------------------------------
@@ -419,15 +441,18 @@ export function storkSvg() {
 }
 
 /** Het bundeltje (doek met baby) dat aan de snavel hangt. Origine linksboven; de knoop zit bovenaan in het midden. */
-export function bundleSvg(count = 1) {
-  const baby = (x) => `<circle cx="${x}" cy="20" r="9" fill="#fbe0c8" stroke="#e4b79a" stroke-width="1"/><circle cx="${x - 3}" cy="19" r="1.2" fill="#222"/><circle cx="${x + 3}" cy="19" r="1.2" fill="#222"/><path d="M${x - 3} 24 Q${x} 27 ${x + 3} 24" fill="none" stroke="#c0605a" stroke-width="1.2"/><path d="M${x - 8} 15 Q${x} 6 ${x + 8} 15" fill="#d9b45a"/>`;
+export function bundleSvg(count = 1, genders = []) {
+  // blauwe doek voor een jongetje, roze voor een meisje (bij een gemengde tweeling een neutrale tint); een meisje draagt een strikje
+  const kinds = [...new Set(genders.slice(0, count))];
+  const cloth = kinds.length === 1 ? (kinds[0] === 'f' ? { a: '#f7b6d2', b: '#fbd3e4', line: '#e07fae' } : { a: '#9fd3f5', b: '#c4e6fb', line: '#6fb0de' }) : kinds.length > 1 ? { a: '#c9b6ea', b: '#e0d4f5', line: '#9d84d1' } : { a: '#9fd3f5', b: '#c4e6fb', line: '#6fb0de' };
+  const baby = (x, g) => `<circle cx="${x}" cy="20" r="9" fill="#fbe0c8" stroke="#e4b79a" stroke-width="1"/><circle cx="${x - 3}" cy="19" r="1.2" fill="#222"/><circle cx="${x + 3}" cy="19" r="1.2" fill="#222"/><path d="M${x - 3} 24 Q${x} 27 ${x + 3} 24" fill="none" stroke="#c0605a" stroke-width="1.2"/><path d="M${x - 8} 15 Q${x} 6 ${x + 8} 15" fill="#d9b45a"/>${g === 'f' ? `<path d="M${x + 2} 11 L${x + 8} 7 L${x + 8} 14Z M${x + 2} 11 L${x - 4} 7 L${x - 4} 14Z" fill="#ff5fa2"/><circle cx="${x + 2}" cy="11" r="1.8" fill="#e0407f"/>` : ''}`;
   const w = count > 1 ? 70 : 46;
   const cx = w / 2;
   return `<svg class="lp-bundle" viewBox="0 0 ${w} 62" role="img" aria-label="Baby in een doek">
     <path d="M${cx} 0 L${cx - 4} 14 M${cx} 0 L${cx + 4} 14" stroke="#8a6b3f" stroke-width="2" stroke-linecap="round"/>
-    <path d="M2 24 Q${cx} 6 ${w - 2} 24 Q${w - 2} 56 ${cx} 60 Q2 56 2 24Z" fill="#9fd3f5" stroke="#6fb0de" stroke-width="2"/>
-    ${count > 1 ? `${baby(cx - 13)}${baby(cx + 13)}` : baby(cx)}
-    <path d="M4 30 Q${cx} 42 ${w - 4} 30 Q${w - 6} 52 ${cx} 56 Q6 52 4 30Z" fill="#c4e6fb" stroke="#6fb0de" stroke-width="1.5"/>
-    <circle cx="${cx}" cy="4" r="4" fill="#6fb0de"/>
+    <path d="M2 24 Q${cx} 6 ${w - 2} 24 Q${w - 2} 56 ${cx} 60 Q2 56 2 24Z" fill="${cloth.a}" stroke="${cloth.line}" stroke-width="2"/>
+    ${count > 1 ? `${baby(cx - 13, genders[0])}${baby(cx + 13, genders[1])}` : baby(cx, genders[0])}
+    <path d="M4 30 Q${cx} 42 ${w - 4} 30 Q${w - 6} 52 ${cx} 56 Q6 52 4 30Z" fill="${cloth.b}" stroke="${cloth.line}" stroke-width="1.5"/>
+    <circle cx="${cx}" cy="4" r="4" fill="${cloth.line}"/>
   </svg>`;
 }

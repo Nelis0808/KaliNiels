@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------
 // Volgorde per onderdeel (carrière, kaart, huis, voertuig, biljet):
 //   1. eigen plaatje uit Cloudflare   (alleen ingelogd, en alleen als het echt geladen en gecontroleerd is).
-//      Carrières en geld hebben een man- en een vrouwversie (male_pilot.png / female_pilot.png), passend bij
+//      Alleen carrières hebben een man- en een vrouwversie (male_pilot.png / female_pilot.png), passend bij
 //      het karakter van de speler; ontbreekt die, dan de oude naam (career_pilot.png).
 //   2. `image` (of `images: { male, female }`) in de inhoud zelf: een https-link of een projectpad
 //   3. ingebouwde tekening of emoji   (altijd beschikbaar; dit is wat je ziet als je NIET bent ingelogd)
@@ -49,7 +49,7 @@ function cloudUrl(kind, item, gender) {
 
 /** Eigen plaatje (Cloudflare), anders een bestand/https-link uit de inhoud, anders null. */
 export function imageUrl(kind, item, gender) {
-  const own = item.images && GENDER_PREFIX[gender] ? item.images[GENDER_PREFIX[gender]] : null;
+  const own = kind === 'career' && item.images && GENDER_PREFIX[gender] ? item.images[GENDER_PREFIX[gender]] : null;
   return cloudUrl(kind, item, gender) || contentImage(own) || contentImage(item.image) || null;
 }
 
@@ -72,15 +72,16 @@ function builtinSvg(kind, item) {
 export function visualHtml(kind, item, { className = '', alt = '', gender = null } = {}) {
   const url = imageUrl(kind, item, gender);
   const label = escapeHtml(alt || item.name || item.title || '');
+  // Geld: een eigen plaatje komt alleen in het rondje van het biljet; de rest van het biljet blijft getekend.
+  if (kind === 'money' && url) {
+    return `<span class="lp-vis lp-vis-money ${className}">${moneySvg(item, { className: 'lp-vis-svg', image: url })}</span>`;
+  }
   const svg = builtinSvg(kind, item);
   const bg = item.color || CAT_COLORS[item.category]?.color || '#e8eefc';
   const emoji = item.emoji || CAT_COLORS[item.category]?.emoji || '⭐';
   const fb = svgToDataUri(svg || emojiSvg(emoji, `${bg}33`));
   if (url) {
-    const img = `<img class="lp-vis lp-vis-${kind} ${kind === 'money' ? '' : className}" src="${escapeHtml(url)}" alt="${label}" loading="lazy" data-fb="${escapeHtml(fb)}">`;
-    // Eigen biljetplaatjes krijgen automatisch de kleurtint van hun waarde (10.000 = oranje enz.), tenzij `tint: false`
-    if (kind === 'money' && item.tint !== false && item.color) return `<span class="lp-vis lp-tinted ${className}" style="--tint:${escapeHtml(item.color)}">${img}</span>`;
-    return img;
+    return `<img class="lp-vis lp-vis-${kind} ${className}" src="${escapeHtml(url)}" alt="${label}" loading="lazy" data-fb="${escapeHtml(fb)}">`;
   }
   if (svg) return `<span class="lp-vis lp-vis-${kind} ${className}">${svg}</span>`;
   return `<span class="lp-vis lp-vis-${kind} lp-vis-emoji ${className}" style="--c:${escapeHtml(bg)}" role="img" aria-label="${label}">${escapeHtml(emoji)}</span>`;
@@ -95,6 +96,8 @@ export function playerVehicleHtml(p, def, { className = 'lp-vehicle', passengers
 export function installImageFallback() {
   document.addEventListener('error', (e) => {
     const t = e.target;
+    // kapotte link in het rondje van een biljet: toon weer het poppetje
+    if (t?.classList?.contains('lp-note-photo')) { t.closest('svg')?.classList.add('lp-note-broken'); t.remove(); return; }
     if (t && t.tagName === 'IMG' && t.dataset.fb && !t.dataset.fbDone) {
       t.dataset.fbDone = '1';
       t.src = t.dataset.fb;

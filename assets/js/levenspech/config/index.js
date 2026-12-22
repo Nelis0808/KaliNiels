@@ -13,11 +13,11 @@ import { gameRules } from './gameRules.js';
 import { mystery } from './mystery.js';
 import { duels } from './minigames.js';
 import { board, spaceTypes } from './board.js';
-import { playerDefaults, appearanceOptions, avatarPresets, partnerPresets, childNames } from './players.js';
+import { playerDefaults, appearanceOptions, avatarPresets, partnerPresets, childNames, childNamesByGender } from './players.js';
 
 export const defaultContent = {
   careers, lifeCards, houses, vehicles, money, investments, gameRules, mystery, duels,
 };
 export const staticContent = {
-  board, spaceTypes, lifeCardCategories, playerDefaults, appearanceOptions, avatarPresets, partnerPresets, childNames,
+  board, spaceTypes, lifeCardCategories, playerDefaults, appearanceOptions, avatarPresets, partnerPresets, childNames, childNamesByGender,
 };

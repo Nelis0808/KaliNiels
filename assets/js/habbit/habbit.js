@@ -1,0 +1,325 @@
+// Habit tracker (habbit-tracker.html). Data per login in cloudflare/habbit/.
+import { siteConfig } from '../config.js';
+import { getAuth, onAuthChange } from '../modules/auth.js';
+
+const PRESETS = ['#f5aecd', '#c3e8c6', '#9db4f0', '#f3df8b', '#c5a3e0', '#f4a58a'];
+const REASONS = ['Anders', 'Ziekte', 'Drukte', 'Vakantie'];
+const MONTHS = ['Januari','Februari','Maart','April','Mei','Juni','Juli','Augustus','September','Oktober','November','December'];
+const MIN_YEAR = 2026;
+const SHORT = ['jan.','feb.','mrt.','apr.','mei','juni','juli','aug.','sep.','okt.','nov.','dec.'];
+const svg = (d) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const BACK = svg('M19 12H5m7 7-7-7 7-7');
+const UNDO = svg('M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11');
+const REDO = svg('m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13');
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const uid = () => Math.random().toString(36).slice(2, 10);
+const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fromKey = (k) => new Date(`${k}T12:00`);
+const daysIn = (y, m) => new Date(y, m + 1, 0).getDate(); // handles leap years
+
+let app, dlg, data = null, version = 0, saving = false, dirty = false, message = '';
+let year = new Date().getFullYear(), mode = 'month', selected = key(new Date()), sorting = false;
+const history = {}, future = {};
+
+const route = () => location.hash.slice(1).split('/');
+const habit = () => data?.habits.find((h) => h.id === route()[0]);
+
+async function api(method, body) {
+  const res = await fetch(`${siteConfig.habbit.workerUrl}/habbits`, {
+    method, body: body && JSON.stringify(body),
+    headers: { Authorization: `Bearer ${getAuth().token}`, 'Content-Type': 'application/json' },
+  });
+  if (!res.ok) throw Object.assign(new Error(res.status), { status: res.status });
+  return res.json();
+}
+
+async function load() {
+  data = null; dlg.close();
+  for (const k in history) { delete history[k]; delete future[k]; }
+  if (!getAuth()) { app.innerHTML = ''; return; }
+  message = 'Laden…'; render();
+  try {
+    const r = await api('GET');
+    data = r.data; version = r.version; message = '';
+  } catch (e) {
+    message = e.status === 401 ? 'Login geweigerd door de habit-Worker. Controleer TOKEN_SECRET.' : 'Laden mislukt. Controleer je verbinding en herlaad de pagina.';
+  }
+  render();
+}
+
+async function save() {
+  dirty = true;
+  if (saving) return;
+  saving = true;
+  try {
+    while (dirty && data) { dirty = false; version = (await api('PUT', { data, version })).version; }
+    message = '';
+  } catch (e) {
+    if (e.status === 409) { saving = dirty = false; await load(); message = 'Op een ander apparaat gewijzigd. Nieuwste versie geladen, doe je laatste actie opnieuw.'; }
+    else { dirty = true; message = 'Opslaan mislukt. Bij je volgende wijziging proberen we het opnieuw.'; }
+  }
+  saving = false; render();
+}
+
+// every change to one habit goes through here, so it can be undone (max 10)
+function change(h, fn) {
+  const list = (history[h.id] ||= []);
+  list.push(structuredClone(h));
+  if (list.length > 10) list.shift();
+  delete future[h.id];
+  fn(h); render(); save();
+}
+
+// stripes always follow the legend order, not the click order
+function paint(h, k) {
+  const used = h.colors.filter((c) => h.days[k]?.[c.id]);
+  if (!used.length) return '';
+  const step = 100 / used.length;
+  return `background:linear-gradient(90deg,${used.map((c, i) => `${c.hex} ${i * step}% ${(i + 1) * step}%`)})`;
+}
+
+function yearGrid(h, big) {
+  const today = key(new Date());
+  let out = (big ? '<span></span>' : '') + MONTHS.map((m) => `<b>${m[0]}</b>`).join('');
+  for (let d = 1; d <= 31; d++) {
+    if (big) out += `<span>${d}</span>`;
+    for (let m = 0; m < 12; m++) {
+      if (d > daysIn(year, m)) { out += '<span></span>'; continue; }
+      const k = key(new Date(year, m, d));
+      const cls = `${k === today ? 'today' : ''} ${big && k === selected ? 'sel' : ''}`;
+      out += big ? `<button class="cell ${cls}" style="${paint(h, k)}" data-a="day" data-id="${k}" aria-label="${d} ${MONTHS[m]}"></button>` : `<i class="${cls}" style="${paint(h, k)}"></i>`;
+    }
+  }
+  return `<div class="hb-year ${big ? 'big' : ''}">${out}</div>`;
+}
+
+function months(h) {
+  const today = key(new Date());
+  return MONTHS.map((name, m) => {
+    let out = ['M','D','W','D','V','Z','Z'].map((d) => `<b>${d}</b>`).join('') + '<span></span>'.repeat((new Date(year, m, 1).getDay() + 6) % 7);
+    for (let d = 1; d <= daysIn(year, m); d++) {
+      const k = key(new Date(year, m, d)), style = paint(h, k);
+      out += `<button class="${k === today ? 'today' : ''} ${k === selected ? 'sel' : ''} ${style ? 'filled' : ''}" style="${style}" data-a="day" data-id="${k}">${d}</button>`;
+    }
+    return `<section id="m${m}" class="hb-m"><h2>${name} ${year}</h2><div class="hb-month">${out}</div></section>`;
+  }).join('');
+}
+
+const btn = (a, label, icon, extra = '') => `<button type="button" data-a="${a}" aria-label="${label}" title="${label}" ${extra}>${icon}</button>`;
+const years = () => `<span class="hb-years">${btn('prevY', 'Vorig jaar', '‹', year <= MIN_YEAR ? 'disabled' : '')}<b>${year}</b>${btn('nextY', 'Volgend jaar', '›')}</span>`;
+
+function render() {
+  if (!getAuth()) return;
+  const status = message ? `<p role="status">${message}</p>` : '';
+  if (!data) { app.innerHTML = status; return; }
+  const h = habit();
+  if (!h) {
+    app.innerHTML = `<div class="hb-top"><h1 class="hb-home"><a href="#" data-a="home">Habits</a></h1>${years()}${btn('sort', 'Habits beheren', sorting ? 'Opslaan' : '⋯', sorting ? 'class="btn btn-primary hb-pill"' : '')}</div>${status}
+      <div class="hb-dash">${data.habits.map((x, i) => `<article class="hb-card hb-tile" data-a="open" data-id="${x.id}" tabindex="0">
+        <h2 ${sorting ? `data-a="rename" data-id="${x.id}" title="Naam wijzigen"` : ''}>${esc(x.name)}</h2>
+        ${sorting ? `<div class="hb-row">${btn('up', 'Eerder zetten', '↑', `data-id="${x.id}" ${i ? '' : 'disabled'}`)}${btn('down', 'Later zetten', '↓', `data-id="${x.id}" ${i < data.habits.length - 1 ? '' : 'disabled'}`)}${btn('rename', 'Naam wijzigen', '✏️', `data-id="${x.id}"`)}${btn('remove', 'Verwijderen', 'Verwijderen', `class="btn btn-primary btn-sm hb-del" data-id="${x.id}"`)}</div>`
+        : `<div class="hb-split">${yearGrid(x)}<div class="hb-legend">${x.colors.map((c) => `<span class="sw" style="background:${c.hex}" title="${esc(c.name)}"></span>`).join('')}</div></div>`}
+      </article>`).join('')}<button class="hb-card hb-add" data-a="new" aria-label="Nieuwe habit">+</button></div>`;
+    fitAdd();
+    return;
+  }
+  const head = `<h1>${route()[1] ? `Statistieken van ${esc(h.name)}` : btn('rename', 'Naam wijzigen', esc(h.name), `data-id="${h.id}"`)}</h1>`;
+  const bar = `<div class="hb-titlebar"><h1 class="hb-home"><a href="#" data-a="home">Habits</a></h1>${head}<span></span></div>`;
+  const back = btn('back', 'Terug', `${BACK}<span class="lbl">Terug</span>`, 'class="hb-nav"');
+  if (route()[1]) { app.innerHTML = `<div class="hb-card">${bar}<div class="hb-statbar">${back}</div><p class="hb-soon">Statistieken komen binnenkort.</p></div>`; return; }
+  app.innerHTML = `<div class="hb-card">${bar}<div class="hb-tools"><span></span>${years()}<span class="hb-group end">${btn('month', 'Per maand', '📅', `aria-pressed="${mode === 'month'}"`)}${btn('year', 'Heel jaar', '▦', `aria-pressed="${mode === 'year'}"`)}${btn('stats', 'Statistieken', '📊')}${btn('more', 'Instellingen', '⋯')}</span></div>${status}
+    <div class="hb-cols ${mode}">
+      <div class="hb-rail"><div class="hb-sticky">${back}
+        <span class="hb-group">${btn('undo', 'Ongedaan maken', UNDO, `class="hb-nav" ${history[h.id]?.length ? '' : 'disabled'}`)}${btn('redo', 'Opnieuw uitvoeren', REDO, `class="hb-nav" ${future[h.id]?.length ? '' : 'disabled'}`)}</span>
+        ${btn('today', 'Naar vandaag', '📍 <span class="lbl">Vandaag</span>', 'class="hb-nav"')}</div></div>
+      <div class="hb-days">${mode === 'month' ? months(h) : yearGrid(h, true)}</div>
+      <div class="hb-legcol"><div class="hb-legsticky"><div class="hb-legend big">${h.colors.map((c) => `<button class="item" data-a="color" data-id="${c.id}" title="${esc(c.name)}"><span class="nm"><span class="t">${esc(c.name)}</span></span><span class="sw" style="background:${c.hex}"></span></button>`).join('')}</div>${btn('color', 'Habit toevoegen', '<span class="flip">🎨</span> Habit toevoegen', 'class="hb-nav hb-addpill"')}</div></div>
+    </div>${btn('color', 'Habit toevoegen', '<span class="flip">🎨</span> Habit toevoegen', 'class="hb-nav hb-addpill m"')}</div>`;
+  requestAnimationFrame(stick);
+}
+
+// desktop: the left buttons and the legend use native sticky (smooth). Only the offset is
+// computed: their middle sits at the middle of the screen, but never above their start position
+function stick() {
+  const desktop = matchMedia('(min-width:900px)').matches;
+  app.querySelectorAll('.hb-sticky, .hb-legsticky').forEach((el) => {
+    if (!desktop) { el.style.top = ''; return; }
+    const par = el.parentElement;
+    const natural = par.getBoundingClientRect().top + scrollY + parseFloat(getComputedStyle(par).paddingTop);
+    el.style.top = `${Math.max(100, Math.min(innerHeight / 2 - el.offsetHeight / 2, natural))}px`;
+  });
+}
+
+// when the + tile would start a new row it spans the whole row
+function fitAdd() {
+  const grid = $('.hb-dash', app), add = $('.hb-add', app);
+  if (!grid || !add) return;
+  add.classList.toggle('wide', data.habits.length % getComputedStyle(grid).gridTemplateColumns.split(' ').length === 0);
+}
+
+// centres today's row (year view) or month (month view)
+function scrollToday() {
+  if (!habit() || route()[1] || year !== new Date().getFullYear()) return;
+  requestAnimationFrame(() => (mode === 'month' ? $(`#m${new Date().getMonth()}`) : $('.hb-year .today', app))?.scrollIntoView({ block: 'center' }));
+}
+
+const show = (html) => { dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); };
+// "ok" comes first in the DOM so Enter confirms; CSS puts it on the right
+const actions = (ok = 'Gereed') => `<div class="hb-row rev"><button value="ok" class="btn btn-primary btn-lg">${ok}</button><button value="cancel" class="btn btn-outline btn-lg" formnovalidate>Annuleren</button></div>`;
+
+// simple dialog; resolves true on confirm
+function ask(body, ok) {
+  show(`<form method="dialog">${body}${actions(ok)}</form>`);
+  dlg.returnValue = '';
+  if (!$('input', dlg)) $('[value=cancel]', dlg).focus();
+  return new Promise((done) => dlg.addEventListener('close', () => done(dlg.returnValue === 'ok'), { once: true }));
+}
+
+async function nameDialog(h) {
+  if (!(await ask(`<label>Naam van de habit<input id="n" maxlength="60" required value="${esc(h?.name || '')}"></label>`))) return;
+  const name = $('#n', dlg).value.trim();
+  if (!name) return;
+  if (h) return change(h, (x) => { x.name = name; });
+  const fresh = { id: uid(), name, colors: [], days: {} };
+  data.habits.push(fresh); save(); sorting = false; location.hash = fresh.id;
+}
+
+async function removeHabit(h) {
+  if (!(await ask(`<p>Weet je zeker dat je <b>${esc(h.name)}</b> en alle ingevulde dagen wilt verwijderen?</p>`, 'Verwijderen'))) return;
+  data.habits = data.habits.filter((x) => x !== h);
+  save(); if (route()[0]) location.hash = ''; else render();
+}
+
+function colorDialog(h, id) {
+  const old = h.colors.find((c) => c.id === id);
+  const used = h.colors.filter((x) => x.id !== id).map((x) => x.hex.toLowerCase());
+  const free = PRESETS.find((p) => !used.includes(p)) || `#${[0, 0, 0].map(() => (80 + Math.random() * 120 | 0).toString(16)).join('')}`;
+  const c = old ? { ...old } : { id: uid(), name: '', hex: free, snip: false, note: false };
+  let at = old ? h.colors.indexOf(old) : h.colors.length;
+  show(`<form><label>Beschrijving<input name="n" maxlength="60" required value="${esc(c.name)}"></label>
+    <div class="hb-row">${PRESETS.map((p) => `<button type="button" class="preset" data-hex="${p}" style="background:${p}" aria-label="Kleur ${p}" ${used.includes(p) ? 'disabled title="Al in gebruik"' : ''}></button>`).join('')}<label class="preset wheel" title="Eigen kleur"><span class="flip">🎨</span><input type="color" name="hex" value="${c.hex}" aria-label="Eigen kleur"></label></div><p id="err" role="alert" hidden>Deze kleur is al in gebruik bij deze habit.</p>
+    <label><input type="checkbox" name="snip" ${c.snip ? 'checked' : ''}> Snipperdag (vraagt om een reden)</label>
+    <label><input type="checkbox" name="note" ${c.note ? 'checked' : ''}> Notitie mogelijk</label>
+    ${old ? `<div class="hb-row">Volgorde: <span id="pos">${at + 1}</span><button type="button" data-move="-1">↑</button><button type="button" data-move="1">↓</button><button type="button" id="del">🗑️ Verwijderen</button></div>` : ''}
+    <div class="hb-row"><button type="button" id="no" class="btn btn-outline btn-lg">Annuleren</button><button class="btn btn-primary btn-lg">Gereed</button></div></form>`);
+  const f = $('form', dlg);
+  const mark = () => {
+    const hex = f.elements.hex.value;
+    f.querySelectorAll('[data-hex]').forEach((p) => p.setAttribute('aria-pressed', p.dataset.hex === hex));
+    const wheel = $('.wheel', f), custom = !PRESETS.includes(hex);
+    wheel.classList.toggle('chosen', custom); wheel.style.background = custom ? hex : '';
+    const dup = used.includes(hex.toLowerCase());
+    $('#err', f).hidden = !dup; f.querySelector('.btn-primary').disabled = dup;
+  };
+  mark(); f.elements.hex.oninput = mark;
+  f.onclick = async (e) => {
+    const b = e.target.closest('button');
+    if (b?.dataset.hex) { f.elements.hex.value = b.dataset.hex; mark(); }
+    if (b?.dataset.move) { at = Math.max(0, Math.min(h.colors.length - 1, at + Number(b.dataset.move))); $('#pos', f).textContent = at + 1; }
+    if (b?.id === 'no') dlg.close();
+    if (b?.id === 'del') {
+      dlg.close();
+      if (await ask(`<p>Weet je zeker dat je <b>${esc(old.name)}</b> wilt verwijderen? De kleur verdwijnt ook van alle dagen.</p>`, 'Verwijderen')) {
+        change(h, (x) => { x.colors = x.colors.filter((y) => y.id !== id); for (const k in x.days) { delete x.days[k][id]; if (!Object.keys(x.days[k]).length) delete x.days[k]; } });
+      }
+    }
+  };
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const v = f.elements;
+    Object.assign(c, { name: v.n.value.trim(), hex: v.hex.value, snip: v.snip.checked, note: v.note.checked });
+    if (!c.name || used.includes(c.hex.toLowerCase())) return;
+    dlg.close();
+    change(h, (x) => { x.colors = x.colors.filter((y) => y.id !== c.id); x.colors.splice(at, 0, c); });
+  };
+}
+
+// edits stay in a draft (also across ‹ ›) until "Gereed"
+function dayDialog(h, start) {
+  const draft = {};
+  let k = start;
+  const draw = () => {
+    const d = fromKey(k), v = (draft[k] ||= structuredClone(h.days[k] || {}));
+    show(`<div class="hb-date">${btn('', 'Vorige dag', '‹', `data-step="-1" ${k <= `${MIN_YEAR}-01-01` ? 'disabled' : ''}`)}<b>${d.toLocaleDateString('nl-NL', { weekday: 'long' })} ${d.getDate()} ${SHORT[d.getMonth()]}</b>${btn('', 'Volgende dag', '›', 'data-step="1"')}</div>
+      <div class="hb-opts">${h.colors.length ? '' : '<p>Voeg eerst rechts in het overzicht een kleur toe met +.</p>'}
+      ${h.colors.map((c) => `<button type="button" class="pick" data-c="${c.id}" aria-pressed="${!!v[c.id]}"><span class="sw" style="background:${c.hex}"></span>${esc(c.name)}</button>
+        ${v[c.id] && c.snip ? `<label>Reden<select data-r="${c.id}">${REASONS.map((r) => `<option ${v[c.id].r === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
+        ${v[c.id] && c.note ? `<label>Notitie<textarea data-n="${c.id}" maxlength="500">${esc(v[c.id].n || '')}</textarea></label>` : ''}`).join('')}
+      <div class="hb-row mid">${btn('', 'Alle habits wissen', 'Alle habits wissen', 'id="clear"')}</div></div>
+      <div class="hb-row"><button type="button" id="no" class="btn btn-outline btn-lg">Annuleren</button><button type="button" id="ok" class="btn btn-primary btn-lg">Gereed</button></div>`);
+    dlg.oninput = (e) => { const { r, n } = e.target.dataset; if (r) v[r].r = e.target.value; if (n) v[n].n = e.target.value; };
+    dlg.onclick = (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.step) { const next = fromKey(k); next.setDate(next.getDate() + Number(b.dataset.step)); k = key(next); draw(); }
+      if (b.dataset.c) { const id = b.dataset.c; if (v[id]) delete v[id]; else v[id] = h.colors.find((c) => c.id === id).snip ? { r: REASONS[0] } : {}; draw(); }
+      if (b.id === 'clear') { draft[k] = {}; draw(); }
+      if (b.id === 'no') dlg.close();
+      if (b.id === 'ok') {
+        dlg.close(); selected = k; year = fromKey(k).getFullYear();
+        const edits = Object.entries(draft).filter(([day, val]) => JSON.stringify(val) !== JSON.stringify(h.days[day] || {}));
+        if (!edits.length) return render();
+        change(h, (x) => edits.forEach(([day, val]) => { if (Object.keys(val).length) x.days[day] = val; else delete x.days[day]; }));
+      }
+    };
+  };
+  draw();
+}
+
+function click(e) {
+  const el = e.target.closest('[data-a]');
+  if (!el) return;
+  const { a, id } = el.dataset;
+  const h = data.habits.find((x) => x.id === id) || habit();
+  if (a === 'open' && !sorting) location.hash = id;
+  if (a === 'back') location.hash = route()[1] ? route()[0] : '';
+  if (a === 'stats') location.hash = `${h.id}/stats`;
+  if (a === 'prevY' || a === 'nextY') { year = Math.max(MIN_YEAR, year + (a === 'prevY' ? -1 : 1)); render(); scrollToday(); }
+  if (a === 'sort') { sorting = !sorting; render(); }
+  if (a === 'month' || a === 'year') { mode = a; render(); scrollToday(); }
+  if (a === 'home') { e.preventDefault(); sorting = false; if (location.hash) location.hash = ''; else render(); return; }
+  if (a === 'today') {
+    const now = new Date(), t = $('.today', app), r = t?.getBoundingClientRect();
+    selected = key(now);
+    if (r && year === now.getFullYear() && r.top >= 100 && r.bottom <= innerHeight) { render(); dayDialog(habit(), selected); return; }
+    year = now.getFullYear(); render(); scrollToday(); return;
+  }
+  if (a === 'new') nameDialog();
+  if (a === 'rename') nameDialog(h);
+  if (a === 'remove') removeHabit(h);
+  if (a === 'up' || a === 'down') {
+    const i = data.habits.indexOf(h), j = i + (a === 'up' ? -1 : 1);
+    [data.habits[i], data.habits[j]] = [data.habits[j], data.habits[i]]; render(); save();
+  }
+  if (a === 'undo' || a === 'redo') {
+    const [from, to] = a === 'undo' ? [history, future] : [future, history];
+    const next = from[h.id]?.pop();
+    if (next) { (to[h.id] ||= []).push(structuredClone(h)); data.habits[data.habits.indexOf(h)] = next; render(); save(); }
+  }
+  if (a === 'color') colorDialog(h, id);
+  if (a === 'day') { selected = id; render(); dayDialog(habit(), id); }
+  if (a === 'more') {
+    show(`<form method="dialog" class="menu"><button value="name" class="btn btn-primary btn-lg">✏️ Naam wijzigen</button><button value="del" class="btn btn-primary btn-lg">Habit verwijderen</button><button value="" class="btn btn-outline btn-lg">Annuleren</button></form>`);
+    dlg.returnValue = '';
+    dlg.addEventListener('close', () => { if (dlg.returnValue === 'name') nameDialog(h); if (dlg.returnValue === 'del') removeHabit(h); }, { once: true });
+  }
+}
+
+export function initHabbit() {
+  app = $('#hbApp');
+  if (!app) return;
+  dlg = $('#hbDlg');
+  dlg.addEventListener('close', () => { if (!dlg.open) dlg.onclick = dlg.oninput = null; });
+  window.addEventListener('resize', () => { fitAdd(); stick(); });
+  dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dlg.close(); } });
+  app.addEventListener('click', click);
+  app.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('article')) click(e); });
+  window.addEventListener('hashchange', () => {
+    dlg.close(); sorting = false; render();
+    window.scrollTo(0, 0); scrollToday();
+  });
+  const start = () => load().then(scrollToday);
+  onAuthChange(start);
+  start();
+}

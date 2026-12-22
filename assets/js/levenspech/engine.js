@@ -35,7 +35,8 @@ export function makeRng(seed = 1) {
 const newId = (rng) => `${Math.floor(rng() * 1e9).toString(36)}${Date.now().toString(36)}`;
 const rules = (env) => env.content.gameRules;
 export const spaceOf = (env, id) => env.layout.byId.get(id);
-export const isStop = (env, space) => Boolean(space && (space.stop || env.statics.spaceTypes[space.type]?.stop));
+/** Een stopvakje (kerk, carrière, pensioen, ...). Het verplichte huis stopt je alleen zolang je nog geen huis hebt: alleen bij het EERSTE huis moet je stoppen. */
+export const isStop = (env, space, p = null) => Boolean(space && ((space.stop && !(p?.house && space.type === 'house')) || env.statics.spaceTypes[space.type]?.stop));
 
 // ---------------------------------------------------------------
 // Opzoeken met terugval op de "snapshot" in de speler
@@ -62,9 +63,10 @@ export function roundMoney(env, x) {
   return step > 0 ? Math.round(x / step) * step : Math.round(x);
 }
 
-/** Tekst van een kaart met de echte waarden erin: {bedrag}, {raise}, {multiplier}, {amount}, {step}. Losse regels als
- *  "Betaal € 7.500." uit oudere kaarten worden weggehaald: het bedrag staat los op de kaart en kan dus nooit afwijken. */
-export function cardText(card, env = null) {
+/** Tekst van een kaart met de echte waarden erin: {bedrag}, {raise}, {multiplier}, {amount}, {step}, {fireMessage}. Losse regels als
+ *  "Betaal € 7.500." uit oudere kaarten worden weggehaald: het bedrag staat los op de kaart en kan dus nooit afwijken.
+ *  {fireMessage} = het ontslagbericht van het beroep van `player` (alleen nodig op een ontslagkaart). */
+export function cardText(card, env = null, player = null) {
   const eurs = (n) => `€ ${Math.abs(Math.round(Number(n) || 0)).toLocaleString('nl-NL')}`;
   const e = card.effect || {};
   const step = env ? rules(env).moneyStep : 5000;
@@ -75,6 +77,7 @@ export function cardText(card, env = null) {
     .replace(/\{multiplier\}/g, eurs(e.multiplier))
     .replace(/\{amount\}/g, eurs(e.amount))
     .replace(/\{step\}/g, eurs(step))
+    .replace(/\{fireMessage\}/g, player?.career ? fireMessageOf(env, player) : 'Je baan is helaas verleden tijd.')
     .trim();
 }
 
@@ -293,21 +296,41 @@ export function partnerMystery(env, p) { return addMystery(p, rules(env).mystery
 /** Partners waaruit je kunt kiezen als je het uitmaakt (niet de huidige). */
 export function breakUp(p) { const old = p.partner; p.partner = null; p.married = false; return old; }
 
-/** Ontslag: je verliest je baan en je promoties. Geeft het beroep en de reden terug. */
+/** Het ontslagbericht van het beroep van deze speler. Elk beroep heeft zijn eigen grappige bericht (fireMessage), bv.
+ *  "Je was een piloot, maar je zette de automatische piloot aan en viel in slaap." Zonder dat valt het terug op een zin met de reden. */
+export function fireMessageOf(env, p) {
+  const def = env ? careerDef(env, p) : p.career;
+  const name = def?.name || p.career?.name || 'werknemer';
+  const reason = def?.fireReason || 'bezuinigingen op kantoor';
+  return def?.fireMessage || `Je was een ${name.toLowerCase()}, maar je bent ontslagen vanwege ${reason}.`;
+}
+
+/** Ontslag: je verliest je baan en je promoties. Geeft het beroep en de reden terug. (De tekst staat al op de ontslagkaart zelf.) */
 export function fire(env, state, p) {
   const def = careerDef(env, p);
-  const out = { career: p.career, name: def?.name || p.career?.name || 'werknemer', reason: def?.fireReason || 'bezuinigingen op kantoor' };
+  const name = def?.name || p.career?.name || 'werknemer';
+  const reason = def?.fireReason || 'bezuinigingen op kantoor';
+  const message = fireMessageOf(env, p);
+  const out = { career: p.career, name, reason, message };
   p.career = null;
   p.raise = 0;
   return out;
 }
 
-/** Twee spelers ruilen van beroep (promoties blijven bij de persoon). */
+/** Twee spelers ruilen van beroep (promoties blijven bij de persoon). Geeft per speler het oude en het nieuwe beroep terug. */
 export function swapCareers(env, state, a, b) {
-  const tmp = a.career;
-  a.career = b.career;
-  b.career = tmp;
-  return { a: a.career, b: b.career };
+  const oldA = a.career;
+  const oldB = b.career;
+  a.career = oldB;
+  b.career = oldA;
+  return { a: a.career, b: b.career, before: { a: oldA, b: oldB } };
+}
+
+/** Het salaris per uitbetaling dat speler `p` zou hebben met dit beroep (promoties en voordelen van huis en voertuig tellen mee). */
+export function salaryWithCareer(env, p, career) {
+  const perks = [...cleanPerks(career?.perks), ...cleanPerks(houseDef(env, p)?.perks), ...cleanPerks(vehicleDef(env, p)?.perks)];
+  const base = career ? Number(career.salary) + p.raise : rules(env).unemployedIncome;
+  return Math.max(0, base + sumPerks(perks, 'paydayExtra', 'amount'));
 }
 
 export const canMarry = (p) => Boolean(p.partner) && !p.married;
@@ -332,7 +355,10 @@ export function marry(env, state, p) {
   return { ok: true, mystery: mys, cost: w.cost, loans: cost.loans, gifts };
 }
 
-const CHILD_HAIR_STYLES = ['short', 'long', 'curly', 'bun'];
+// Jongetjes krijgen een stoer kapsel (kort, krullen of een hanenkam), meisjes een vrouwelijk kapsel (lang, knotje of krullen).
+const CHILD_HAIR_STYLES = { m: ['short', 'curly', 'mohawk'], f: ['long', 'bun', 'curly'] };
+const CHILD_ACCESSORIES = { m: ['none', 'none', 'cap'], f: ['none', 'headband', 'headband'] };
+export const childWord = (c) => (c?.gender === 'f' ? 'meisje' : 'jongetje');
 
 /**
  * Een nieuw kind: huidskleur van de ene ouder, haarkleur van de andere. Naam is nooit dubbel in het gezin.
@@ -344,25 +370,29 @@ function makeChild(env, p, sibling = null) {
   const parents = [p.avatar, p.partner].filter(Boolean);
   const from = pick(rng, parents);
   const other = pick(rng, parents);
+  const gender = rng() < 0.5 ? 'm' : 'f';
   const taken = new Set([...p.children.map((c) => c.name), sibling?.name].filter(Boolean));
-  const names = env.statics.childNames.filter((n) => !taken.has(n));
+  const pool = env.statics.childNamesByGender?.[gender] || env.statics.childNames;
+  const names = pool.filter((n) => !taken.has(n));
   let hair = other.hair;
-  let hairStyle = pick(rng, CHILD_HAIR_STYLES);
+  let hairStyle = pick(rng, CHILD_HAIR_STYLES[gender]);
   let skin = from.skin;
   if (sibling) {
     const otherHairs = parents.map((x) => x.hair).filter((h) => h && h !== sibling.hair);
     hair = otherHairs.length ? pick(rng, otherHairs) : pick(rng, (env.statics.appearanceOptions?.hairColors || [hair]).filter((h) => h !== sibling.hair));
-    hairStyle = pick(rng, CHILD_HAIR_STYLES.filter((x) => x !== sibling.hairStyle));
+    const styles = CHILD_HAIR_STYLES[gender].filter((x) => x !== sibling.hairStyle);
+    hairStyle = pick(rng, styles.length ? styles : CHILD_HAIR_STYLES[gender]);
     const otherSkins = parents.map((x) => x.skin).filter((x) => x && x !== sibling.skin);
     if (otherSkins.length) skin = pick(rng, otherSkins);
   }
   return {
     id: newId(rng),
-    name: pick(rng, names.length ? names : env.statics.childNames),
+    name: pick(rng, names.length ? names : pool),
+    gender,
     skin,
     hair,
     hairStyle,
-    accessory: 'none',
+    accessory: pick(rng, CHILD_ACCESSORIES[gender]),
     ...(sibling ? { twin: true } : {}),
   };
 }
@@ -624,6 +654,18 @@ export function insuranceOptions(env, p) {
   return [mk('house', 'Huisverzekering', '🏠', r.housePremium), mk('vehicle', 'Voertuigverzekering', '🚗', r.vehiclePremium)];
 }
 
+/** Meerdere verzekeringen tegelijk afsluiten (huis en voertuig). Alles of niets: het totaal moet te betalen zijn. */
+export function buyInsurances(env, state, p, kinds) {
+  const wanted = [...new Set(kinds)];
+  const opts = insuranceOptions(env, p);
+  const chosen = wanted.map((k) => opts.find((o) => o.kind === k));
+  if (!chosen.length || chosen.some((o) => !o || o.owned || (o.kind === 'house' && !p.house))) return { ok: false, reason: 'Niet mogelijk.', bought: [], total: 0 };
+  const total = chosen.reduce((n, o) => n + o.premium, 0);
+  if (p.money < total) return { ok: false, reason: `Je mist nog € ${(total - p.money).toLocaleString('nl-NL')}.`, bought: [], total };
+  chosen.forEach((o) => { pay(env, state, p, o.premium, 'other', o.label, { mandatory: false }); p.insurance[o.kind] = true; });
+  return { ok: true, bought: chosen, total };
+}
+
 export function buyInsurance(env, state, p, kind) {
   const opt = insuranceOptions(env, p).find((o) => o.kind === kind);
   if (!opt || !opt.ok) return { ok: false, reason: opt?.reason || 'Niet mogelijk.' };
@@ -702,7 +744,8 @@ export function resolveCasino(env, state, p, picks, stake, spin) {
 // Bord: lopen, vakjes, acties
 // ---------------------------------------------------------------
 
-/** Loopt `steps` vakjes vooruit. Stopt bij een stopvakje (splitsing, kerk, carrière, pensioen) of het einde. */
+/** Loopt `steps` vakjes vooruit. Stopt bij een stopvakje (kerk, carrière, pensioen) of het einde. Bij een splitsing stop je ook (om een
+ *  route te kiezen), maar dat is geen echt stopvakje: de resterende stappen lopen daarna gewoon door (zie flow.js moveForward). */
 export function walkForward(env, p, steps) {
   const path = [];
   let pos = p.pos;
@@ -715,7 +758,8 @@ export function walkForward(env, p, steps) {
     path.push(nextId);
     pos = nextId;
     chosen = null;
-    if (isStop(env, spaceOf(env, pos))) break;
+    const there = spaceOf(env, pos);
+    if (isStop(env, there, p) || there.type === 'fork') break;
   }
   return path;
 }
@@ -759,7 +803,6 @@ export function actionsForSpace(env, state, p, space) {
     case 'card': return [{ type: 'drawCard', stage: space.stage }];
     case 'mystery': return [{ type: 'mystery', count: rules(env).mystery.tile }];
     case 'duel': return [{ type: 'duel', stage: space.stage }];
-    case 'insurance': return [{ type: 'insurance' }];
     case 'newjob': return [{ type: 'careerChoice', filter: 'any', mandatory: true, title: 'Nieuwe baan!', text: 'Je moet van baan wisselen. Kies een nieuw beroep (een baan van een andere speler wordt niet aangeboden).' }];
     case 'swapjob': return [{ type: 'swapJob' }];
     case 'career': return [{ type: 'careerChoice', filter: space.filter || 'any', mandatory: space.mandatory !== false, title: space.title, text: space.text }];
