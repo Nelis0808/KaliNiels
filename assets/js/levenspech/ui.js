@@ -30,6 +30,20 @@ import { describePerk } from './perks.js';
 
 const SAVE_KEY = 'levenspech-save-v1';
 const SOUND_KEY = 'levenspech-sound';
+const SETTINGS_KEY = 'levenspech-settings';
+// Voorkeuren van de speler (blijven bewaard in deze browser en gelden direct, ook midden in het spel)
+const DEFAULT_SETTINGS = { marks: true, logRounds: 3, scenes: true, tips: true };
+function loadSettings() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    const out = { ...DEFAULT_SETTINGS };
+    if (typeof raw.marks === 'boolean') out.marks = raw.marks;
+    if (typeof raw.scenes === 'boolean') out.scenes = raw.scenes;
+    if (typeof raw.tips === 'boolean') out.tips = raw.tips;
+    if (raw.logRounds === 'all' || (Number.isInteger(raw.logRounds) && raw.logRounds >= 1)) out.logRounds = raw.logRounds;
+    return out;
+  } catch { return { ...DEFAULT_SETTINGS }; }
+}
 const CANCELLED = Symbol('cancelled');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -69,6 +83,8 @@ export function initLevenspech() {
   let game = null;
   let runId = 0;
   let follow = true;
+  const settings = loadSettings();
+  const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* ok */ } };
   let sound = localStorage.getItem(SOUND_KEY) === '1';
   const debug = { forcedSpins: [] };
 
@@ -135,10 +151,16 @@ export function initLevenspech() {
     return result;
   };
 
+  // Elke regel onthoudt in welke ronde hij is gebeurd (parallelle lijst), zodat je kunt kiezen hoeveel rondes je terugziet
+  function pushLog(state, text) {
+    if (!Array.isArray(state.logRound)) state.logRound = [];
+    state.log.push(text);
+    state.logRound.push(state.round);
+    while (state.log.length > 600) { state.log.shift(); state.logRound.shift(); }
+  }
   function log(text) {
     if (!game) return;
-    game.state.log.push(text);
-    if (game.state.log.length > 40) game.state.log.shift();
+    pushLog(game.state, text);
     renderLog();
   }
 
@@ -180,7 +202,9 @@ export function initLevenspech() {
   }
   function notesHtml(p) {
     if (p.money <= 0) return `<p class="lp-nomoney">${p.money < 0 ? `Je staat ${eur(-p.money)} rood.` : 'Geen contant geld.'}</p>`;
-    const { out, rest } = breakdown(p.money);
+    const held = E.notesOf(game.state, p); // de biljetten die je echt hebt (niet automatisch in de grootste omgewisseld)
+    const out = held.map((h) => ({ d: env.content.money.find((m) => m.value === h.value), n: h.count })).filter((x) => x.d && x.n > 0);
+    const rest = Math.max(0, p.money - held.reduce((n, h) => n + h.value * h.count, 0));
     const gender = genderOf(p.avatar);
     return `<div class="lp-notes" aria-label="Contant geld in biljetten">${out.slice(0, 6).map(({ d, n }) => `<div class="lp-note-stack" title="${n} × ${escapeHtml(d.name)}">${Array.from({ length: Math.min(3, n) }, (_, i) => `<span class="lp-note-layer" style="--i:${i}">${visualHtml('money', d, { className: 'lp-note-img', alt: d.name, gender })}</span>`).join('')}<b class="lp-note-count">×${n}</b></div>`).join('')}${rest ? `<span class="lp-note-rest">+ ${eur(rest)}</span>` : ''}</div>`;
   }
@@ -205,7 +229,7 @@ export function initLevenspech() {
       <div class="lp-top-tools">
         <button type="button" class="lp-iconbtn" data-act="sound" aria-pressed="${sound}" title="Geluid van het rad" aria-label="Geluid van het rad">${sound ? '🔊' : '🔈'}</button>
         <button type="button" class="lp-iconbtn" data-act="legend" title="Betekenis van de vakjes" aria-label="Betekenis van de vakjes">🗺️</button>
-        <button type="button" class="lp-iconbtn" data-act="menu" title="Menu" aria-label="Menu">☰</button>
+        <button type="button" class="lp-iconbtn" data-act="settings" title="Instellingen" aria-label="Instellingen">⚙️</button>
       </div>`;
   }
 
@@ -277,7 +301,16 @@ export function initLevenspech() {
 
   function renderLog() {
     if (!game) return;
-    el.log.innerHTML = `<h3 class="lp-side-title">Wat er gebeurde</h3><ol>${game.state.log.slice(-7).reverse().map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ol>`;
+    const { log: lines, logRound = [], round } = game.state;
+    const n = settings.logRounds;
+    const offset = lines.length - logRound.length; // oude bewaarde spellen hebben nog geen rondes bij de regels
+    const shown = lines.filter((_, i) => {
+      if (n === 'all') return true;
+      const r = logRound[i - offset];
+      return r === undefined ? i >= lines.length - 7 : r > round - n;
+    });
+    const title = n === 'all' ? 'Wat er gebeurde in alle ronden' : n === 1 ? 'Wat er gebeurde de afgelopen ronde' : `Wat er gebeurde de afgelopen ${n} ronden`;
+    el.log.innerHTML = `<h3 class="lp-side-title">${title}</h3><ol>${shown.slice().reverse().map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ol>`;
   }
 
   function renderLegend() {
@@ -293,7 +326,7 @@ export function initLevenspech() {
     const { state } = game;
     const temp = (tempMarks || []);
     const taken = new Set(temp.map((m) => m.n));
-    const owned = tempMarks?.duel ? [] : Object.entries(state.numbers || {}).filter(([n]) => !taken.has(Number(n))).map(([n, id]) => {
+    const owned = (tempMarks?.duel || !settings.marks) ? [] : Object.entries(state.numbers || {}).filter(([n]) => !taken.has(Number(n))).map(([n, id]) => {
       const pl = state.players.find((x) => x.id === id);
       return pl ? markOf(pl, Number(n), true) : null;
     }).filter(Boolean);
@@ -333,7 +366,7 @@ export function initLevenspech() {
       if (purpose === 'duel') (tempMarks = tempMarks || []).duel = true;
       applyWheelMarks();
       const doing = purpose === 'move' ? (String(label || '').startsWith('Nog een keer') ? 'is nog een keer aan de beurt' : 'is aan de beurt') : (label || 'draai het rad');
-      el.hint.innerHTML = `Sleep het rad of druk op de knop.${game.state.round === 1 ? '<span class="lp-wheel-tip">Tip: overweeg het om een cijfer te kopen.</span>' : ''}`; // de tip staat alleen in de eerste ronde
+      el.hint.innerHTML = `Sleep het rad of druk op de knop.${game.state.round === 1 && settings.tips ? '<span class="lp-wheel-tip">Tip: overweeg het om een cijfer te kopen\nen/of een verzekering af te sluiten gedurende het spel.\nDit kan in het overzicht hieronder.</span>' : ''}`; // de tip staat alleen in de eerste ronde
       el.banner.innerHTML = `<span class="lp-banner-dot" style="--pc:${p.color}"></span> <b>${escapeHtml(p.name)}</b>${purpose === 'move' ? ' ' : ': '}${escapeHtml(doing)}`;
       ensureVisible(el.wheel);
       const value = await wheel.request({ purpose });
@@ -395,7 +428,12 @@ export function initLevenspech() {
       return dialogs.choose(opts);
     }),
 
-    scene: guarded(async (name, payload) => { await scenes.play(name, payload); refresh(); }),
+    scene: guarded(async (name, payload) => { if (settings.scenes) await scenes.play(name, payload); refresh(); }),
+
+    nameBabies: guarded(async (opts) => {
+      const names = await dialogs.nameBabies(opts);
+      return names;
+    }),
 
     casino: guarded(async (opts) => dialogs.casino(opts)),
   };
@@ -441,7 +479,7 @@ export function initLevenspech() {
     env.content = store.content;
     const state = E.createGame(env, setups);
     game = { env, state };
-    state.log.push('Het spel begint! Veel plezier.');
+    pushLog(state, 'Het spel begint! Veel plezier.');
     showGameScreen();
     refresh();
     boardView.settle();
@@ -487,8 +525,10 @@ export function initLevenspech() {
       });
       const outcomes = E.revealMystery(env, state, p);
       for (const [i, o] of outcomes.entries()) {
+        // Onder OK staat "Overslaan": dat slaat alle resterende kaarten van deze speler over. Het bedrag wordt pas aan het eind getoond (het totaal hieronder).
         // eslint-disable-next-line no-await-in-loop
-        await dialogs.showCard(p, { id: `mystery-${p.id}-${i}`, title: o.title, description: o.text, category: o.amount >= 0 ? 'windfall' : 'unexpected-expense', emoji: o.amount >= 0 ? '🎁' : '😬' }, { amount: o.amount });
+        const res = await dialogs.showCard(p, { id: `mystery-${p.id}-${i}`, title: o.title, description: o.text, category: o.amount >= 0 ? 'windfall' : 'unexpected-expense', emoji: o.amount >= 0 ? '🎁' : '😬' }, { amount: o.amount }, { skip: i < outcomes.length - 1 });
+        if (res === 'skip') break;
       }
       // eslint-disable-next-line no-await-in-loop
       await dialogs.notice({ player: p, emoji: p.mysteryTotal >= 0 ? '🎉' : '😅', title: `Onbekende kaarten van ${p.name}`, text: `Totaal: ${eurSigned(p.mysteryTotal)}` });
@@ -499,6 +539,12 @@ export function initLevenspech() {
 
   // ---- eindscherm ----------------------------------------------------------------------
   const LINES = [['cash', '💵 Contant geld'], ['house', '🏠 Huis'], ['vehicle', '🚗 Voertuig'], ['investments', '📈 Beleggingen'], ['children', '👶 Kinderen'], ['married', '💍 Getrouwd'], ['perks', '✨ Voordelen'], ['mystery', '❓ Onbekende kaarten'], ['loans', '🏦 Leningen']];
+
+  // Alle beroepen van een speler in volgorde van de tijd, één per regel (zonder verdere uitleg)
+  function careerLines(p) {
+    const list = E.careerTimeline(p);
+    return list.length ? list.map((c) => `<span class="lp-career-line">${escapeHtml(`${c.emoji || ''} ${c.name}`.trim())}</span>`).join('') : '—';
+  }
 
   function showResults() {
     const { state } = game;
@@ -520,7 +566,7 @@ export function initLevenspech() {
         <thead><tr><th scope="col">Onderdeel</th>${rows.map((r) => `<th scope="col" style="--pc:${r.player.color}"><span class="lp-dot"></span> ${escapeHtml(r.player.name)}</th>`).join('')}</tr></thead>
         <tbody>${LINES.map(([k, label]) => `<tr><th scope="row">${label}</th>${rows.map((r) => `<td class="${r.wealth[k] < 0 ? 'lp-negative' : ''}">${r.wealth[k] ? eur(r.wealth[k]) : '—'}</td>`).join('')}</tr>`).join('')}
           <tr class="lp-total"><th scope="row">Totaal eindvermogen</th>${rows.map((r) => `<td>${eur(r.wealth.total)}</td>`).join('')}</tr>
-          <tr class="lp-info"><th scope="row">Carrière</th>${rows.map((r) => `<td>${r.player.career ? escapeHtml(`${r.player.career.emoji || ''} ${r.player.career.name}`) : '—'}</td>`).join('')}</tr>
+          <tr class="lp-info"><th scope="row">Carrière</th>${rows.map((r) => `<td>${careerLines(r.player)}</td>`).join('')}</tr>
           <tr class="lp-info"><th scope="row">Gezin</th>${rows.map((r) => `<td>${r.player.partner ? (r.player.married ? 'Getrouwd' : 'Partner') : 'Alleen'}${r.player.children.length ? `, ${r.player.children.length} kind${r.player.children.length > 1 ? 'eren' : ''}` : ''}</td>`).join('')}</tr>
           <tr class="lp-info"><th scope="row">Huis · voertuig</th>${rows.map((r) => `<td>${escapeHtml(r.player.house?.name || 'Huurder')} · ${escapeHtml(r.player.vehicle?.name || '')}</td>`).join('')}</tr>
         </tbody></table></div>
@@ -578,16 +624,51 @@ export function initLevenspech() {
   }
 
   // ---- menu en knoppen -------------------------------------------------------------------
-  async function openMenu() {
-    const v = await dialogs.show({
-      dismissable: true, labelledBy: 'Menu',
-      html: '<div class="lp-notice"><div class="lp-notice-emoji">☰</div><h2>Menu</h2><p>Het spel wordt na elke beurt automatisch bewaard in deze browser.</p></div>',
+  async function openSettings() {
+    const sw = (id, on) => `<span class="lp-switch"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span aria-hidden="true"></span></span>`;
+    const row = (id, title, desc, control) => `<li class="lp-set-row"><label class="lp-set-text" for="${id}"><b>${title}</b><small>${desc}</small></label>${control}</li>`;
+    const all = settings.logRounds === 'all';
+    const html = `<div class="lp-settings">
+      <h2>⚙️ Instellingen</h2>
+      <ul class="lp-set-list">
+        ${row('lpSetMarks', 'Karakters op het rad', 'Toon het karakter van de eigenaar bij een gekocht cijfer. Uit: het rad ziet er gewoon uit (het geld krijg je nog steeds).', sw('lpSetMarks', settings.marks))}
+        <li class="lp-set-row"><label class="lp-set-text" for="lpSetRounds"><b>Verloop van het spel</b><small>Hoeveel rondes “Wat er gebeurde” laat zien.</small></label>
+          <span class="lp-set-num"><input type="number" id="lpSetRounds" min="1" max="999" step="1" inputmode="numeric" value="${all ? '' : settings.logRounds}" ${all ? 'disabled' : ''} aria-label="Aantal rondes"><label><input type="checkbox" id="lpSetAll" ${all ? 'checked' : ''}> alle</label></span></li>
+        ${row('lpSetFollow', 'Camera volgt de speler', 'Het bord schuift mee met de speler die aan de beurt is.', sw('lpSetFollow', follow))}
+        ${row('lpSetSound', 'Geluid van het rad', 'Tikgeluid terwijl het rad draait.', sw('lpSetSound', sound))}
+        ${row('lpSetScenes', 'Animaties', 'De korte filmpjes bij bruiloft, baby, verhuizen en uit elkaar gaan.', sw('lpSetScenes', settings.scenes))}
+        ${row('lpSetTips', 'Tips tonen', 'Een korte tip onder de beurt in de eerste ronde.', sw('lpSetTips', settings.tips))}
+      </ul></div>`;
+    const done = dialogs.show({
+      dismissable: true, labelledBy: 'Instellingen', html,
       buttons: [
         { value: 'end', label: '🏁 Spel nu beëindigen (uitslag)' },
         { value: 'new', label: '🆕 Nieuw spel' },
         { value: null, label: 'Terug naar het spel', primary: true },
       ],
     });
+    const q = (id) => el.modalBody.querySelector(`#${id}`);
+    const on = (id, fn) => q(id)?.addEventListener('change', fn);
+    on('lpSetMarks', (e) => { settings.marks = e.target.checked; saveSettings(); applyWheelMarks(); });
+    const rounds = () => {
+      if (q('lpSetAll').checked) { settings.logRounds = 'all'; q('lpSetRounds').disabled = true; }
+      else {
+        q('lpSetRounds').disabled = false;
+        const n = Math.floor(Number(q('lpSetRounds').value));
+        if (Number.isFinite(n) && n >= 1) settings.logRounds = Math.min(999, n);
+        else if (settings.logRounds === 'all') settings.logRounds = 3;
+        if (!q('lpSetRounds').value) q('lpSetRounds').value = settings.logRounds;
+      }
+      saveSettings(); renderLog();
+    };
+    on('lpSetAll', rounds);
+    q('lpSetRounds')?.addEventListener('input', () => { if (q('lpSetRounds').value !== '') rounds(); });
+    q('lpSetRounds')?.addEventListener('change', rounds);
+    on('lpSetFollow', (e) => { follow = e.target.checked; root.querySelectorAll('[data-act="follow"]').forEach((f) => f.setAttribute('aria-pressed', String(follow))); if (follow && game) boardView.centerOn(E.currentPlayer(game.state).pos); });
+    on('lpSetSound', (e) => { sound = e.target.checked; try { localStorage.setItem(SOUND_KEY, sound ? '1' : '0'); } catch { /* ok */ } wheel?.setSound(sound); renderTop(); });
+    on('lpSetScenes', (e) => { settings.scenes = e.target.checked; saveSettings(); });
+    on('lpSetTips', (e) => { settings.tips = e.target.checked; saveSettings(); });
+    const v = await done;
     if (v === 'new') {
       const ok = await dialogs.show({ html: '<div class="lp-notice"><div class="lp-notice-emoji">🆕</div><h2>Nieuw spel starten?</h2><p>Het huidige spel gaat verloren.</p></div>', buttons: [{ value: true, label: 'Ja, nieuw spel', primary: true }, { value: false, label: 'Annuleren' }] });
       if (ok) { try { localStorage.removeItem(SAVE_KEY); } catch { /* ok */ } toSetup(); }
@@ -607,7 +688,7 @@ export function initLevenspech() {
     const act = b.dataset.act;
     if (act === 'sound') { sound = !sound; localStorage.setItem(SOUND_KEY, sound ? '1' : '0'); wheel?.setSound(sound); renderTop(); }
     else if (act === 'legend') showLegend();
-    else if (act === 'menu') openMenu();
+    else if (act === 'settings') openSettings();
     else if (act === 'finance') showFinance(b.dataset.p);
     else if (act === 'number') buyNumberClick();
     else if (act === 'insurance') buyInsuranceClick();

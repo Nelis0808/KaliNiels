@@ -10,9 +10,9 @@ import { escapeHtml } from '../modules/utils.js';
 import { visualHtml, playerVehicleHtml, genderOf } from './visuals.js';
 import { characterSvg, levenspechCardSvg } from './art.js';
 import { describePerk } from './perks.js';
-import { cardText } from './engine.js';
+import { cardText, cleanChildName, CHILD_NAME_MAX } from './engine.js';
 
-export const eur = (n) => `€ ${Math.round(n).toLocaleString('nl-NL')}`;
+export const eur = (n) => `€\u00A0${Math.round(n).toLocaleString('nl-NL')}`;
 export const eurSigned = (n) => `${n < 0 ? '−' : '+'}${eur(Math.abs(n))}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -77,7 +77,7 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
       document.addEventListener('keydown', onKey, true);
       bodyEl.className = `lp-modal-dialog ${cls}`;
       bodyEl.setAttribute('aria-label', labelledBy);
-      bodyEl.innerHTML = `${html}${buttons.length ? `<div class="lp-modal-buttons">${buttons.map((b, i) => `<button type="button" class="btn ${b.primary ? 'btn-primary' : 'btn-outline'}" data-i="${i}" ${b.disabled ? 'disabled' : ''}>${b.label}</button>`).join('')}</div>` : ''}`;
+      bodyEl.innerHTML = `${html}${buttons.length ? `<div class="lp-modal-buttons">${buttons.map((b, i) => `<button type="button" class="btn ${b.primary ? 'btn-primary' : 'btn-outline'}${b.cls ? ` ${b.cls}` : ''}" data-i="${i}" ${b.disabled ? 'disabled' : ''}>${b.label}</button>`).join('')}</div>` : ''}`;
       bodyEl.querySelectorAll('.lp-modal-buttons button').forEach((btn) => btn.addEventListener('click', () => close(buttons[Number(btn.dataset.i)].value)));
       lockPage(true);
       modalEl.classList.remove('hidden');
@@ -92,8 +92,23 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
   // emoji mag ook 'levenspech-card' zijn: dan komt het oranje Levenspech-kaartje (onbekende kaart) als symbool
   const iconHtml = (emoji, cls) => (emoji === 'levenspech-card' ? levenspechCardSvg({ className: cls }) : escapeHtml(emoji));
 
+  // Alle korte meldingen zijn even breed: zo breed als die van "Je krijgt een onbekende kaart!" (de Levenspech-melding, de breedste).
+  // Alleen een melding met `fit` (bv. "Nog een keer draaien!") houdt zijn eigen breedte. Die referentiebreedte wordt gemeten in het lettertype
+  // dat de speler echt ziet, zodat hij ook klopt als het lettertype op een ander apparaat net iets anders is.
+  const REF_TOAST = { title: 'Je krijgt een onbekende kaart!', text: 'Pas aan het einde van het spel zie je wat erop staat.' };
+  function toastWidth() {
+    const probe = document.createElement('div');
+    probe.className = 'lp-toast-item lp-toast-probe';
+    probe.setAttribute('aria-hidden', 'true');
+    probe.innerHTML = `<span class="lp-toast-icon">${iconHtml('levenspech-card', 'lp-mcard lp-mcard-toast')}</span><span class="lp-toast-body"><b class="lp-toast-title">${escapeHtml(REF_TOAST.title)}</b><span class="lp-toast-text">${formatText(REF_TOAST.text)}</span></span>`;
+    toastEl.appendChild(probe);
+    const w = Math.ceil(probe.getBoundingClientRect().width);
+    probe.remove();
+    return w;
+  }
+
   // Korte melding: titel en tekst onder elkaar. Blijft `toastMs` staan (uit gameRules.ui), langere tekst iets langer.
-  async function toast(content, { emoji = '', ms = null } = {}) {
+  async function toast(content, { emoji = '', ms = null, fit = false } = {}) {
     const parts = typeof content === 'string' ? { title: content, text: '' } : content;
     const len = (parts.title || '').length + (parts.text || '').length;
     const dur = ms ?? Math.min(7000, uiCfg().toastMs + Math.max(0, len - 40) * 20);
@@ -103,6 +118,7 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
     el.style.setProperty('--lp-toast-out', `${out}ms`);
     el.innerHTML = `${emoji ? `<span class="lp-toast-icon" aria-hidden="true">${iconHtml(emoji, 'lp-mcard lp-mcard-toast')}</span>` : ''}<span class="lp-toast-body"><b class="lp-toast-title">${escapeHtml(parts.title || '')}</b>${parts.text ? `<span class="lp-toast-text">${formatText(parts.text)}</span>` : ''}</span>`;
     applyTiming();
+    if (!fit) { const w = toastWidth(); if (w > 0) { el.style.width = `${w}px`; el.style.maxWidth = '100%'; el.style.boxSizing = 'border-box'; el.style.justifyContent = 'center'; } }
     toastEl.appendChild(el);
     while (toastEl.children.length > 3) toastEl.firstChild.remove();
     setTimeout(() => el.classList.add('lp-toast-out'), dur);
@@ -110,8 +126,8 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
     await sleep(Math.min(dur, 1100));
   }
 
-  async function notice({ player, emoji = 'ℹ️', title = '', text = '', minor = false }) {
-    if (minor) { await toast({ title, text }, { emoji }); return; }
+  async function notice({ player, emoji = 'ℹ️', title = '', text = '', minor = false, fit = false }) {
+    if (minor) { await toast({ title, text }, { emoji, fit }); return; }
     await show({
       html: `<div class="lp-notice" ${player ? `style="--pc:${player.color}"` : ''}>
         <div class="lp-notice-emoji" aria-hidden="true">${iconHtml(emoji, 'lp-mcard lp-mcard-big')}</div>
@@ -134,11 +150,14 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
     </article>`;
   }
 
-  async function showCard(player, card, info) {
-    await show({
-      cls: 'lp-modal-card',
+  // `skip`: voegt onder OK een knop "Overslaan" toe; geeft dan 'skip' terug als de speler die kiest (anders true).
+  async function showCard(player, card, info, { skip = false } = {}) {
+    const buttons = [{ value: true, label: 'OK', primary: true }];
+    if (skip) buttons.push({ value: 'skip', label: 'Overslaan', cls: 'lp-skip-btn' });
+    return show({
+      cls: `lp-modal-card${skip ? ' lp-has-skip' : ''}`,
       html: `<div class="lp-flip ${reduced() ? 'lp-flip-done' : ''}"><div class="lp-flip-back" aria-hidden="true"><span>🃏</span><b>Levenswegkaart</b></div><div class="lp-flip-front">${cardFace(card, { ...info, player })}</div></div>`,
-      buttons: [{ value: true, label: 'OK', primary: true }],
+      buttons,
       labelledBy: `Levenswegkaart: ${card.title}`,
     });
   }
@@ -159,7 +178,7 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
     if (kind === 'career') {
       vis = visualHtml('career', it, { className: 'lp-opt-img', gender: ctx.gender });
       body = `<h3>${escapeHtml(it.name)}</h3><p>${escapeHtml(it.description || '')}</p>
-        <p class="lp-opt-price">💶 ${eur(it.salary)} per uitbetaling${it.bonus ? ` · bonus ${eur(it.bonus)}` : ''}</p>
+        <p class="lp-opt-price">💶 ${eur(it.salary)} per uitbetaling${it.bonus ? ` · bonus ${eur(it.bonus)}` : ''}</p>${it.studyCost ? `<p class="lp-opt-sub">🎓 Opleiding: ${eur(it.studyCost)}</p>` : ''}
         ${(it.perks || []).length ? `<ul class="lp-perks">${perkList(it.perks)}</ul>` : ''}`;
     } else if (kind === 'partner') {
       vis = characterSvg(it, { size: 88, shirt: ctx.shirt, title: it.name });
@@ -192,7 +211,7 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
         <p class="lp-opt-job">${escapeHtml(c.emoji || '')} <b>${escapeHtml(c.name || 'Geen beroep')}</b></p>
         <p class="lp-opt-price">💶 ${eur(c.salary || 0)} per uitbetaling</p>
         ${perks ? `<ul class="lp-perks">${perks}</ul>` : ''}
-        <p class="lp-opt-sub">Na de ruil verdien jij ${eur(o.after)} per uitbetaling en ${escapeHtml(it.name)} ${eur(o.theirAfter)}.</p>`;
+        <p class="lp-opt-sub">Na de ruil verdien jij ${eur(o.after)} per uitbetaling<br>en ${escapeHtml(it.name)} verdient ${eur(o.theirAfter)} per uitbetaling.</p>`;
     } else if (kind === 'insurance') {
       vis = `<span class="lp-vis lp-vis-emoji lp-opt-img" style="--c:#3b82c4">${escapeHtml(it.emoji)}</span>`;
       body = `<h3>${escapeHtml(it.label)}</h3><p>Vergoedt ${Math.round(it.coverage * 100)}% van de schade.</p><p class="lp-opt-price">🛡️ Eenmalige premie ${eur(it.premium)}</p>`;
@@ -212,14 +231,14 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
       <h3>${escapeHtml(c.emoji || '')} ${escapeHtml(c.name)}</h3>
       <p class="lp-opt-price">💶 ${eur(c.salary || 0)} per uitbetaling</p>
       ${perks ? `<ul class="lp-perks">${perks}</ul>` : ''}
-      <p class="lp-opt-sub">Je verdient nu in totaal ${eur(self.salary)} per uitbetaling (met promoties en voordelen).</p></div>`;
+      <p class="lp-opt-sub">Je verdient nu in totaal ${eur(self.salary)} per uitbetaling<br>(met promoties en voordelen).</p></div>`;
   }
 
   const CONFIRM = { career: 'Dit beroep kiezen', partner: 'Samen verder', house: 'Kopen', vehicle: 'Kopen', investment: 'Beleggen', fork: 'Deze route', opponent: 'Uitdagen!', swap: 'Ruilen!', insurance: 'Afsluiten' };
 
   /** Laat de speler één optie kiezen (of overslaan). Geeft het id of null.
    *  Met `multi` (verzekeringen) mag je meerdere opties tegelijk aanvinken: dan krijg je een lijst met id's (of null). */
-  async function choose({ player, kind, title, text, options, allowSkip, multi = false, self = null }) {
+  async function choose({ player, kind, title, text, note = '', options, allowSkip, multi = false, self = null }) {
     const ctx = {
       shirt: player.color,
       gender: genderOf(player.avatar), // man of vrouw: bepaalt welk carrièreplaatje getoond wordt
@@ -231,6 +250,7 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
     const html = `<div class="lp-choose ${compact ? 'lp-choose-compact' : ''}" style="--pc:${player.color}">
       <p class="lp-choose-who">${escapeHtml(player.name)}${compact ? ': Kies je carrière' : ''}</p>
       <h2>${escapeHtml(title)}</h2>${text && !compact ? `<p class="lp-choose-text">${escapeHtml(text)}</p>` : ''}
+      ${note ? `<p class="lp-choose-note">${formatText(note)}</p>` : ''}
       ${self?.career ? swapSelfHtml(player, self) : ''}
       <div class="lp-opt-grid lp-opt-grid-${kind}" data-n="${options.length}">${options.map((o) => optionHtml(kind, o, ctx)).join('')}</div></div>`;
     const buttons = [];
@@ -287,6 +307,54 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
       bodyEl.appendChild(ok);
     }
     return promise;
+  }
+
+  /** Na een geboorte: geef het kindje (of elk kindje van een tweeling) een naam. Komt VOOR de ooievaar-animatie.
+   *  Elke baby heeft al een voorgestelde naam (staat er standaard); klik je in het vak, dan verdwijnt die en begin je schoon met typen.
+   *  Maximaal 15 tekens (letters en cijfers). Laat je het vak leeg, dan komt het voorstel terug. Geeft een lijst namen terug (volgorde van de baby's). */
+  async function nameBabies({ player, babies, familySize, taken = [] }) {
+    const twins = babies.length > 1;
+    const suggestions = babies.map((b) => b.name);
+    const values = [...suggestions];
+    const headline = twins ? 'Hoera, een tweeling!' : `Hoera, een ${babies[0].gender === 'f' ? 'meisje' : 'jongetje'}!`;
+    const question = twins ? 'Hoe wil jij de tweeling noemen?' : 'Hoe wil jij het kindje noemen?';
+    const input = (i) => `<input type="text" class="lp-name-input" data-i="${i}" value="${escapeHtml(suggestions[i])}" maxlength="${CHILD_NAME_MAX}" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="${twins ? `Naam van baby ${i + 1}` : 'Naam van de baby'}" style="--cc:${escapeHtml(player.color)}">`;
+    const html = `<div class="lp-notice lp-namebaby" style="--pc:${escapeHtml(player.color)}">
+      <div class="lp-notice-emoji" aria-hidden="true">${twins ? '👶👶' : babies[0].gender === 'f' ? '👧' : '👦'}</div>
+      <h2>${escapeHtml(headline)}</h2>
+      <p>${escapeHtml(question)}</p>
+      <div class="lp-name-row">${babies.map((_, i) => `${i ? '<span class="lp-name-and">en</span>' : ''}${input(i)}`).join('')}</div>
+      <p class="lp-name-hint" aria-live="polite"></p>
+      <p>Je gezin bestaat nu uit ${familySize} personen.</p></div>`;
+    const promise = show({ html, buttons: [{ value: true, label: 'OK', primary: true }], labelledBy: headline });
+    const root = bodyEl;
+    const ok = root.querySelector('.lp-modal-buttons .btn');
+    const hint = root.querySelector('.lp-name-hint');
+    const inputs = [...root.querySelectorAll('.lp-name-input')];
+    const effective = () => inputs.map((el, i) => cleanChildName(el.value) || suggestions[i]);
+    const validate = () => {
+      const names = effective();
+      const lower = names.map((n) => n.toLowerCase());
+      const dupe = lower.some((n, i) => lower.indexOf(n) !== i || taken.some((t) => String(t).toLowerCase() === n));
+      hint.textContent = dupe ? 'Elk kindje in het gezin heeft een eigen naam.' : '';
+      ok.disabled = dupe;
+      names.forEach((n, i) => { values[i] = n; });
+    };
+    inputs.forEach((el, i) => {
+      // klik je in het vak, dan verdwijnt de voorgestelde naam volledig (alleen zolang je er zelf nog niets van gemaakt hebt)
+      el.addEventListener('focus', () => { if (!el.dataset.touched) { el.value = ''; el.dataset.touched = '1'; validate(); } });
+      el.addEventListener('input', () => {
+        const clean = el.value.replace(/[^\p{L}\p{N} '’-]/gu, '').slice(0, CHILD_NAME_MAX);
+        if (clean !== el.value) el.value = clean;
+        validate();
+      });
+      // blijft het vak leeg, dan komt het voorstel terug
+      el.addEventListener('blur', () => { if (!cleanChildName(el.value)) { el.value = suggestions[i]; delete el.dataset.touched; validate(); } });
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!ok.disabled) ok.click(); } });
+    });
+    validate();
+    await promise;
+    return values;
   }
 
   /** Casino-pensioen: kies `picks` getallen en een inzet. Geeft { picks, stake }. */
@@ -350,5 +418,5 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
     return v === 'buy' ? picked : null;
   }
 
-  return { show, close, toast, notice, showCard, showMoney, choose, casino, numberShop, get isOpen() { return Boolean(open); } };
+  return { show, close, toast, notice, showCard, showMoney, choose, nameBabies, casino, numberShop, get isOpen() { return Boolean(open); } };
 }

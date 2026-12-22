@@ -16,7 +16,8 @@
 //   io.showCard(player, card, {amount,note})     Levenswegkaart tonen
 //   io.moneyFx(player, delta)             geldanimatie (kleine zwevende bedragen)
 //   io.choose({player,kind,title,text,options,allowSkip,multi}) -> id of null (met multi: een lijst met id's, bv. beide verzekeringen)
-//   io.scene(name, payload)               animatie: 'wedding' | 'baby' | 'house' | 'vehicle' | 'retire'
+//   io.scene(name, payload)               animatie: 'wedding' | 'baby' | 'house' | 'vehicle' | 'retire' | 'breakup'
+//   io.nameBabies({player,babies,familySize,taken}) -> lijst namen (één per baby); komt VOOR de ooievaar-animatie (optioneel: zonder blijven de voorgestelde namen)
 //   io.casino({player,picks,maxStake,wheelMax}) -> { picks:[getallen], stake }   casino-pensioen: kies getallen + inzet
 //
 // Een keuze-optie is { id, item, label?, sub?, disabled?, reason?, ...extra }; `kind`
@@ -50,7 +51,7 @@ export async function playTurn(game, io) {
   // Na een vakje waar je iets moest kiezen of regelen mag je nog een keer draaien en verder (zie spaceTypes.extraSpin)
   const maxExtra = env.content.gameRules.extraSpin?.max ?? 0;
   for (let extra = 0; extra < maxExtra && landed && !p.retired && wantsExtraSpin(env, landed); extra += 1) {
-    await io.notice({ player: p, emoji: '🎲', title: 'Nog een keer draaien!', text: 'Je bent klaar met dit vakje en mag nog een keer draaien en verder.', minor: true });
+    await io.notice({ player: p, emoji: '🎲', title: 'Nog een keer draaien!', text: 'Je bent klaar met dit vakje en mag nog een keer draaien en verder.', minor: true, fit: true });
     steps = await spinFor(game, io, p, { purpose: 'move', label: 'Nog een keer: hoeveel vakjes ga je vooruit?' });
     landed = await moveForward(game, io, p, steps, 0);
   }
@@ -79,6 +80,7 @@ async function moveForward(game, io, p, steps, depth) {
     }
     const lastSpace = E.spaceOf(env, path[path.length - 1]);
     const atFork = lastSpace.type === 'fork';
+    const carryOn = E.isCarryOn(env, lastSpace); // splitsing of autohandel: de stappen die je nog had lopen daarna door
     for (let i = 0; i < path.length; i += 1) {
       E.applyPath(p, [path[i]]);
       const space = E.spaceOf(env, path[i]);
@@ -88,7 +90,7 @@ async function moveForward(game, io, p, steps, depth) {
     remaining -= path.length;
     landed = E.spaceOf(env, p.pos);
     await resolveLanding(game, io, p, landed, depth);
-    if (!atFork) break; // een echt stopvakje (of het einde van je worp): hier houdt het op
+    if (!carryOn) break; // een echt stopvakje (of het einde van je worp): hier houdt het op
   }
   return landed;
 }
@@ -120,7 +122,7 @@ async function spinFor(game, io, p, opts) {
   return v;
 }
 
-const eur = (n) => `€ ${Math.abs(Math.round(n)).toLocaleString('nl-NL')}`;
+const eur = (n) => `€\u00A0${Math.abs(Math.round(n)).toLocaleString('nl-NL')}`;
 
 /** Past een geldbedrag toe (met leningen bij tekort) en meldt een eventuele lening. */
 async function applyMoney(game, io, p, amount, category, label) {
@@ -173,13 +175,16 @@ async function runAction(game, io, p, a, depth) {
       const count = p.career ? env.content.gameRules.career.switchChoices : env.content.gameRules.career.choices;
       const list = E.careerOptions(env, p, a.filter, count, state);
       if (!list.length) break;
+      // Bij een verplicht nieuwe baan (niet ruilen) staat eerst de reden: het ontslagbericht van je huidige beroep, en eventueel het extra zinnetje van het vakje
+      const note = [a.showFire && p.career ? E.fireMessageOf(env, p) : '', a.note || ''].filter(Boolean).join('\n');
       const id = await io.choose({
-        player: p, kind: 'career', title: a.title || 'Kies een carrière', text: a.text || '', allowSkip: !a.mandatory,
+        player: p, kind: 'career', title: a.title || 'Kies een carrière', text: a.text || '', note, allowSkip: !a.mandatory,
         options: list.map((c) => ({ id: c.id, item: c })),
       });
       if (id) {
         const res = E.chooseCareer(env, state, p, id);
         io.refresh();
+        if (res.studyCost) await io.moneyFx(p, -res.studyCost);
         if (res.bonus) await io.moneyFx(p, res.bonus); // geen bevestigingsscherm: de keuze zelf is duidelijk genoeg
       }
       break;
@@ -203,7 +208,7 @@ async function runAction(game, io, p, a, depth) {
       if (!cands.length) { await io.notice({ player: p, emoji: '🔄', title: 'Beroep ruilen', text: 'Er is niemand met een beroep om mee te ruilen.', minor: true }); break; }
       const mine = E.careerDef(env, p);
       const id = await io.choose({
-        player: p, kind: 'swap', title: 'Beroep ruilen', text: 'Kies met wie je van beroep ruilt. Jullie wisselen allebei van beroep; promoties blijven bij de persoon.', allowSkip: true,
+        player: p, kind: 'swap', title: 'Beroep ruilen', text: 'Kies met wie je van beroep ruilt. Jullie wisselen allebei van beroep; promoties blijven bij de persoon.', note: a.note || '', allowSkip: true,
         self: { career: mine, salary: E.salaryOf(env, p) },
         options: cands.map((o) => {
           const theirs = E.careerDef(env, o);
@@ -214,10 +219,11 @@ async function runAction(game, io, p, a, depth) {
       if (!opp) break;
       const res = E.swapCareers(env, state, p, opp);
       io.refresh();
-      const line = (who, from, to) => `${who.name}: ${from.name} → ${to.name} (${eur(E.salaryOf(env, who))} per uitbetaling)`;
+      // per speler twee regels: "Speler 3: Ondernemer → Piloot" en daaronder "(je krijgt nu € 90.000 per uitbetaling)."
+      const line = (who, from, to) => `${who.name}: ${from.name} → ${to.name}\n(${who === p ? 'je krijgt' : `${who.name} krijgt`} nu ${eur(E.salaryOf(env, who))} per uitbetaling).`;
       await io.notice({
         player: p, emoji: '🔄', title: 'Beroepen geruild!',
-        text: `${line(p, res.before.a, p.career)}.\n${line(opp, res.before.b, opp.career)}.\nPromoties blijven bij de persoon.`,
+        text: `${line(p, res.before.a, p.career)}\n${line(opp, res.before.b, opp.career)}\nPromoties blijven bij de persoon.`,
         log: `${p.name} (${res.before.a.name} → ${p.career.name}) ruilt van beroep met ${opp.name} (${res.before.b.name} → ${opp.career.name}).`,
       });
       break;
@@ -305,10 +311,15 @@ async function runAction(game, io, p, a, depth) {
       }
       const res = E.addChildren(env, state, p, wanted);
       if (res.added.length) {
+        // Eerst de naam (of namen) kiezen, daarna pas de ooievaar: in de animatie staan de namen al.
+        // De kindjes hebben al een voorstel (de standaardnaam); de speler mag die vervangen.
+        if (typeof io.nameBabies === 'function') {
+          const names = await io.nameBabies({ player: p, babies: res.added, familySize: E.familySize(p), taken: p.children.filter((c) => !res.added.includes(c)).map((c) => c.name) });
+          if (Array.isArray(names)) res.added.forEach((c, i) => { const n = E.cleanChildName(names[i]); if (n) c.name = n; });
+        }
         await io.scene('baby', { player: p, added: res.added });
         io.refresh();
-        if (res.added.length > 1) await io.notice({ player: p, emoji: '👶👶', title: `Een tweeling: ${res.added.map((c) => c.name).join(' en ')}!`, text: `Een twee-eiige tweeling (${res.added.map((c) => `een ${E.childWord(c)}`).join(' en ')}): twee kindjes die niet op elkaar lijken, maar wel tegelijk geboren zijn.\nJe gezin bestaat nu uit ${E.familySize(p)} personen.` });
-        else await io.notice({ player: p, emoji: res.added[0].gender === 'f' ? '👧' : '👦', title: `Welkom, ${res.added[0].name}!`, text: `Het is een ${E.childWord(res.added[0])}!\nJe gezin bestaat nu uit ${E.familySize(p)} personen.`, minor: true });
+        if (res.added.length === 1) await io.notice({ player: p, emoji: res.added[0].gender === 'f' ? '👧' : '👦', title: `Welkom, ${res.added[0].name}!`, text: `Het is een ${E.childWord(res.added[0])}!`, minor: true });
         await mysteryNote(io, p, res.added.length * env.content.gameRules.mystery.child);
       }
       if (res.blocked > 0 && res.added.length) {
@@ -452,7 +463,7 @@ async function runAction(game, io, p, a, depth) {
         break;
       }
       const stake = colorMode ? E.colorDuelStake(env, a.stage || E.spaceOf(env, p.pos)?.stage) : 0;
-      const eurs = (n) => `€ ${Math.round(n).toLocaleString('nl-NL')}`;
+      const eurs = (n) => `€\u00A0${Math.round(n).toLocaleString('nl-NL')}`;
       const id = await io.choose({
         player: p, kind: 'opponent', title: colorMode ? 'Rood/zwart-duel!' : 'Duel!',
         text: `${colorMode ? `Kies rood of zwart en draai: raad je de kleur van de rand, dan krijg je ${eurs(stake)} van je tegenstander, anders betaal je dat bedrag` : E.duelTitle(variant)}. Kies je tegenstander.`, allowSkip: false,

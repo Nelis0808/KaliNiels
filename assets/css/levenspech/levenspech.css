@@ -70,7 +70,7 @@
 .lp-rules li { margin: 6px 0; }
 
 /* ================= SPELSCHERM ================= */
-.lp-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); background: var(--color-surface); border: 1px solid var(--color-border); border-left: 6px solid var(--pc, var(--color-primary)); border-radius: var(--radius); padding: var(--space-2) var(--space-4); margin-bottom: var(--space-4); }
+.lp-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-2) var(--space-4); margin-bottom: var(--space-4); }
 .lp-top-turn { font-size: 1.05rem; }
 .lp-top-turn small { color: var(--color-text-muted); }
 .lp-top-tools { display: flex; gap: var(--space-2); }
@@ -102,8 +102,8 @@
 .lp-wheel-card, .lp-me, .lp-players, .lp-log { min-width: 0; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-4); box-shadow: var(--shadow-sm); }
 .lp-side-title { margin: 0 0 var(--space-2); font-size: .82rem; text-transform: uppercase; letter-spacing: .05em; color: var(--color-text-muted); }
 
-.lp-wheel-card { grid-area: wheel; text-align: center; display: flex; flex-direction: column; justify-content: flex-start; background: linear-gradient(180deg, var(--color-surface), var(--color-bg)); }
-.lp-banner { margin: 0 0 var(--space-2); font-size: 1rem; min-height: 3em; }
+.lp-wheel-card { grid-area: wheel; text-align: center; display: grid; grid-template-rows: 1fr auto 1fr; justify-items: stretch; background: linear-gradient(180deg, var(--color-surface), var(--color-bg)); }
+.lp-banner { margin: 0 0 var(--space-1); font-size: 1rem; min-height: 1.6em; }
 .lp-banner-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--pc); }
 .lp-wheel { position: relative; width: min(100%, 300px); margin: 0 auto; aspect-ratio: 1; touch-action: none; user-select: none; -webkit-user-select: none; cursor: default; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
 .lp-wheel-svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 6px 8px rgba(0,0,0,.25)); }
@@ -117,10 +117,11 @@
 .lp-wheel-done .lp-seg-win path { stroke: #fff; stroke-width: 6; filter: drop-shadow(0 0 6px #fff); }
 .lp-wheel:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 6px; }
 @keyframes lpPulse { 0% { transform: scale(.97); opacity: .9; } 100% { transform: scale(1.06); opacity: 0; } }
-.lp-wheel-hint { margin: var(--space-2) 0; font-size: .85rem; color: var(--color-text-muted); min-height: 3.9em; }
+.lp-wheel-hint { margin: 0 0 var(--space-3); font-size: .85rem; color: var(--color-text-muted); min-height: 5.2em; }
 /* Het rad staat in het midden van de vrije ruimte; de draai-knop staat altijd vast onderaan de kaart */
-.lp-wheel-card .lp-wheel { margin-block: auto; }
-.lp-wheel-card .lp-spin-btn { margin-top: auto; flex: none; }
+.lp-wheel-card .lp-wheel { margin-block: 0; align-self: center; }
+.lp-wheel-head { align-self: start; }
+.lp-wheel-card .lp-spin-btn { align-self: end; margin-top: var(--space-3); }
 .lp-spin-btn { width: 100%; }
 
 .lp-me { grid-area: me; border-top: 6px solid var(--pc, var(--color-primary)) !important; }
@@ -157,7 +158,7 @@
 .lp-me-cloud { position: absolute; height: auto; }
 .lp-me-sky { position: relative; z-index: 1; flex: 1; display: flex; align-items: flex-end; justify-content: center; background: #d9f0ff; padding: var(--space-3) var(--space-2) 0; }
 .lp-me-grass { position: relative; z-index: 0; display: flex; align-items: center; justify-content: center; padding: var(--space-3) var(--space-2); min-height: 44px; }
-.lp-me-car { position: relative; z-index: 1; display: block; width: min(100%, 250px); height: auto; transform: translateY(5.5%); }
+.lp-me-car { position: relative; z-index: 1; display: block; width: min(100%, 250px); height: auto; transform: translateY(14%); }
 .lp-me-grass small { display: block; color: #2d4a33; font-weight: 700; }
 .lp-family { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: var(--space-2) 0; }
 .lp-fam-member { display: inline-flex; flex-direction: column; align-items: center; font-size: .68rem; color: var(--color-text-muted); line-height: 1; }
@@ -588,3 +589,50 @@ body.lp-fullscreen { background: var(--color-bg); }
 .lp-swap-self p { margin: 2px 0; font-size: .85rem; max-width: none; color: var(--color-text-muted); }
 .lp-swap-self .lp-opt-price { color: var(--color-text); font-weight: 800; }
 .lp-opt-body .lp-opt-job { color: var(--color-text); font-size: .95rem; }
+
+
+/* --- roze rand om het geld en de lucht met het voertuig (net als de knoppen "Cijfer kopen" enz.) --- */
+.lp-money-box, .lp-me-vehicle { border: 2px solid var(--color-primary); }
+.lp-wheel-tip { white-space: pre-line; }
+
+/* --- extra regel onder de titel van een keuzescherm (bv. het ontslagbericht) --- */
+.lp-choose-note { margin: 0 auto var(--space-3); max-width: 52ch; text-align: center; text-wrap: balance; font-weight: 600; }
+.lp-opt-sub { text-align: center; }
+
+/* --- baby('s) een naam geven --- */
+.lp-namebaby .lp-name-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-1); }
+.lp-name-input { width: min(100%, 9.6rem); padding: 10px 8px; font: inherit; font-size: .95rem; font-weight: 700; text-align: center; border: 2px solid var(--color-primary); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); }
+.lp-name-input:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.lp-name-input[aria-invalid='true'] { border-color: var(--color-danger); }
+.lp-name-and { font-weight: 700; }
+.lp-name-hint { margin: var(--space-1) 0 0 !important; font-size: .8rem; color: var(--color-text-muted); }
+
+/* --- instellingen --- */
+.lp-settings { text-align: left; }
+.lp-settings h2 { text-align: center; margin: 0 0 var(--space-3); }
+.lp-set-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.lp-set-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 10px 12px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-bg); }
+.lp-set-text { display: grid; gap: 2px; min-width: 0; }
+.lp-set-text b { font-size: .95rem; }
+.lp-set-text small { color: var(--color-text-muted); font-size: .78rem; }
+.lp-switch { position: relative; flex: none; width: 46px; height: 26px; }
+.lp-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.lp-switch span { position: absolute; inset: 0; border-radius: 999px; background: var(--color-border); transition: background .2s; }
+.lp-switch span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: transform .2s; }
+.lp-switch input:checked + span { background: var(--color-primary); }
+.lp-switch input:checked + span::after { transform: translateX(20px); }
+.lp-switch input:focus-visible + span { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.lp-set-num { display: flex; align-items: center; gap: 8px; flex: none; }
+.lp-set-num input[type='number'] { width: 4.5rem; padding: 6px 8px; font: inherit; text-align: center; border: 2px solid var(--color-primary); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); }
+.lp-set-num input[type='number']:disabled { opacity: .4; }
+.lp-set-num label { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; }
+.lp-set-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: center; margin-top: var(--space-3); }
+
+/* --- einde van het spel: overslaan en de loopbaan --- */
+.lp-modal-buttons .lp-skip-btn { border-color: var(--color-border); color: var(--color-text-muted); }
+.lp-career-line { display: block; white-space: nowrap; }
+.lp-career-line + .lp-career-line { margin-top: 2px; }
+.lp-wheel-tip { font-size: .72rem; }
+
+.lp-has-skip .lp-modal-buttons { flex-direction: column; align-items: center; }
+.lp-has-skip .lp-modal-buttons .btn { min-width: 9rem; }

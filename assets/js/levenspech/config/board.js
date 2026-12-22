@@ -28,7 +28,7 @@
 // startSegments: studenten en werkenden beginnen elk op hun eigen weg.
 // =================================================================
 
-// stop: true = je moet hier altijd stoppen (ook als je worp verder ging); extraSpin: true = na zo'n vakje (waar je iets moet kiezen of regelen) mag je nog één keer draaien en verder.
+// stop: true = je moet hier altijd stoppen (ook als je worp verder ging); carryOn: true = de stappen die je dan nog had lopen daarna gewoon door (zoals bij een splitsing); extraSpin: true = na zo'n vakje (waar je iets moet kiezen of regelen) mag je nog één keer draaien en verder.
 // Verzekeren gaat niet meer via een vakje: tijdens je beurt (voor het draaien) gebruik je de knop "Verzekering kopen" (zie ui.js).
 // Zie gameRules.extraSpin.max voor het aantal extra worpen per beurt (0 = uit).
 export const spaceTypes = {
@@ -38,7 +38,7 @@ export const spaceTypes = {
   education: { label: 'Opleiding',                 emoji: '🎓', color: '#5b6bd6', text: 'Leren kost geld.' },
   career:    { label: 'Carrière',                  emoji: '💼', color: '#1f9d93', text: 'Kies een beroep.', stop: true, extraSpin: true },
   newjob:    { label: 'Verplicht een nieuwe baan', emoji: '🔄', color: '#17a6b8', text: 'Je moet van baan wisselen. Een baan van een andere speler wordt niet aangeboden.', extraSpin: true },
-  swapjob:   { label: 'Beroep ruilen',             emoji: '🔁', color: '#26a69a', text: 'Hier stop je. Kies een andere speler en ruil van beroep; daarna mag je nog een keer draaien.', stop: true, extraSpin: true },
+  swapjob:   { label: 'Beroep ruilen',             emoji: '🔁', color: '#26a69a', text: 'Geen verplichte stop: alleen als je er precies op landt kies je een andere speler en ruil je van beroep.' },
   payday:    { label: 'Salaris',                   emoji: '💶', color: '#7cc243', text: 'Je salaris wordt uitbetaald, ook als je er alleen langs komt.' },
   card:      { label: 'Levenswegkaart',            emoji: '🃏', color: '#8b55c7', text: 'Trek een Levenswegkaart.' },
   mystery:   { label: 'Onbekende kaart',           emoji: '🃏', color: '#ffe14d', icon: 'levenspech-card', text: 'Je krijgt een onbekende Levenspech-kaart. Pas aan het einde van het spel zie je wat erop staat.' },
@@ -46,12 +46,14 @@ export const spaceTypes = {
   church:    { label: 'Kerk',                      emoji: '⛪', color: '#f6f1df', text: 'Hier stop je en moet je trouwen. Heb je nog geen partner, dan kies je er nu een.', stop: true, extraSpin: true },
   baby:      { label: 'Gezinsuitbreiding',         emoji: '👶', color: '#6cc3ee', text: 'Er komt een kindje bij.' },
   twins:     { label: 'Tweeling!',                 emoji: '🎉', color: '#4fb0e8', text: 'Een tweeling: twee kindjes tegelijk.' },
-  house:     { label: 'Huizenmarkt',               emoji: '🏠', color: '#f6f1df', text: 'Er zijn twee huizenvakjes. Bij het eerste stop je en is een huis kopen verplicht. Bij het tweede stop je niet: alleen als je er precies op landt mag je je huis ruilen (niet verplicht).', extraSpin: true },
-  car:       { label: 'Autohandel',                emoji: '🚗', color: '#6f8196', text: 'Er is maar één autohandel en daar stop je altijd. Koop of ruil je voertuig, of sla over.', stop: true, extraSpin: true },
+  // Wit = je moet hier stoppen en daarna nog een keer draaien (kerk, het eerste huis). Grijs = geen worp erbij: bij de autohandel en een splitsing
+  // stop je wel, maar de stappen die je nog had lopen daarna gewoon door; het tweede huis is niet verplicht en je stopt er niet.
+  house:     { label: 'Huizenmarkt',               emoji: '🏠', color: '#c9ced6', text: 'Er zijn twee huizenvakjes. Bij het eerste (witte) stop je en is een huis kopen verplicht. Bij het tweede (grijze) stop je niet: alleen als je er precies op landt mag je je huis ruilen (niet verplicht).', extraSpin: true },
+  car:       { label: 'Autohandel',                emoji: '🚗', color: '#6f8196', text: 'Er is maar één autohandel en daar stop je altijd. Koop of ruil je voertuig, of sla over; de stappen die je nog had lopen daarna gewoon door.', stop: true, carryOn: true },
   invest:    { label: 'Beleggen',                  emoji: '📈', color: '#38b88f', text: 'Zet geld in voor later.' },
   duel:      { label: 'Duel',                      emoji: '⚔️', color: '#e8743b', text: 'Daag een medespeler uit: hoogste worp wint, of kies rood of zwart en win geld van je tegenstander.' },
   event:     { label: 'Gebeurtenis',               emoji: '⭐', color: '#f4d03f', text: 'Er gebeurt "iets" bijzonders.' },
-  fork:      { label: 'Splitsing',                 emoji: '🔀', color: '#ffffff', text: 'Kies je route. Je stopt hier even om te kiezen; je resterende stappen lopen daarna gewoon door.' },
+  fork:      { label: 'Splitsing',                 emoji: '🔀', color: '#c9ced6', text: 'Kies je route. Je stopt hier even om te kiezen; je resterende stappen lopen daarna gewoon door.', carryOn: true },
   retire:    { label: 'Pensioen',                  emoji: '🌴', color: '#27b7c4', text: 'Het einde van het spel.', stop: true },
 };
 
@@ -265,7 +267,7 @@ export const board = {
       points: [[390, 440], [600, 340], [830, 400], [1040, 320], [1220, 370]],
       n: 10, next: ['veilig', 'risico', 'avontuur'], must: ['car', 'baby', 'baby', 'twins', 'insurance'],
       // het eerste huis (na de volgorde-aanpassing onderaan dit bestand op vakje 3, direct na het salaris): hier moet je stoppen en een huis kopen (bij te weinig geld leent de bank een hypotheek)
-      fixed: { 2: S('house', { mandatory: true, stop: true, title: 'Een huis is verplicht', text: 'Je gezin heeft een dak nodig. Hier stop je en koop je een huis (de bank helpt zo nodig met een hypotheek).' }), '-1': fork('Veilig, risico of avontuur?', 'Veilig: salaris, gezin en een verzekering. Risico: beleggen en schade. Avontuur: duelleren en onbekende kaarten.', [
+      fixed: { 2: S('house', { mandatory: true, stop: true, color: '#f6f1df', title: 'Een huis is verplicht', text: 'Je gezin heeft een dak nodig. Hier stop je en koop je een huis (de bank helpt zo nodig met een hypotheek).' }), '-1': fork('Veilig, risico of avontuur?', 'Veilig: salaris, gezin en een verzekering. Risico: beleggen en schade. Avontuur: duelleren en onbekende kaarten.', [
         { segment: 'veilig', label: 'Veilig', emoji: '🏡', text: 'Meer salaris, kinderen en een autohandel.' },
         { segment: 'risico', label: 'Risico', emoji: '🎰', text: 'Beleggen: veel winst of veel verlies.' },
         { segment: 'avontuur', label: 'Avontuur', emoji: '⚔️', text: 'Duels en onbekende kaarten.' },
@@ -284,7 +286,9 @@ export const board = {
       n: 12, next: ['later'], must: ['house', 'baby', 'twins', 'newjob', 'insurance', 'damage-vehicle', 'mystery'] }),
 
     // ---- De latere jaren: een diagonaal terug door de drie wegen heen --------------------------------
-    seg({ id: 'later', stage: 'late', theme: 'plain', lift: 14,
+    // De lange brug (het stuk na de eerste kruising) heeft in `Bruggen en wisselen` hieronder 5 vakjes extra gekregen (7 vakjes + de splitsing).
+    // bridgeTiles: de vakjes mogen ook ÓP de brug staan, over de andere wegen heen (zie geometry.js).
+    seg({ id: 'later', stage: 'late', theme: 'plain', lift: 14, bridgeTiles: true,
       points: [[2760, 470], [2580, 340], [2350, 400], [2150, 330], [1960, 390], [1790, 500], [1620, 590], [1440, 650], [1200, 700]],
       n: 14, next: ['landgoed', 'casino'], must: ['house', 'car', 'invest', 'newjob', 'duel', 'swapjob', 'damage-house', 'damage-vehicle'],
       fixed: { '-1': fork('Hoe ga je met pensioen?', 'Rustig op het landgoed (met een vaste bonus), of een gokje wagen in het casino: kies vier getallen en zet je inzet in.', [
@@ -382,4 +386,25 @@ export const board = {
   const churchAt = trouwen.spaces.findIndex((x) => x.type === 'church');
   trouwen.spaces.forEach((x, i) => { if (i > churchAt && x.type === 'love') trouwen.spaces[i] = { type: 'card' }; });
   board.segments.filter((x) => AFTER_CHURCH.includes(x.id)).forEach((x) => x.spaces.forEach((sp, i) => { if (sp.type === 'love') x.spaces[i] = { type: 'card' }; }));
+}
+
+// Bruggen en wisselen:
+//  · De lange brug (stuk 'later', op weg naar de keuze voor pensioen): het gedeelte over de andere wegen krijgt 7 vakjes (was 2) en daarvan
+//    zijn er 2 salarisvakjes (was 1). Ze worden na het genereren ingevoegd met een eigen vaste reeks, zodat de rest van het bord ongewijzigd blijft.
+//  · De laatste "beroep ruilen" en de laatste "verplicht een nieuwe baan" krijgen een extra zinnetje (note) in hun popup.
+{
+  const later = board.segments.find((x) => x.id === 'later');
+  const forkAt = later.spaces.findIndex((x) => x.type === 'fork');
+  let a = 20261221;
+  const rnd = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const [lo, hi] = RANGE.late;
+  const amount = (from, to) => lo + Math.round(((hi - lo) / 5000) * (from + (to - from) * rnd())) * 5000;
+  const bonus = () => { const [t, x] = BONUS_TEXTS.late[Math.floor(rnd() * BONUS_TEXTS.late.length)]; return S('bonus', { amount: amount(0, 0.7), title: t, text: x }); };
+  const expense = () => { const [t, x] = EXPENSE_TEXTS.late[Math.floor(rnd() * EXPENSE_TEXTS.late.length)]; return S('expense', { amount: amount(0, 0.8), title: t, text: x }); };
+  // op de brug (na het bestaande salaris en de kaart): bonus, kosten, SALARIS, kaart, bonus
+  later.spaces.splice(forkAt, 0, bonus(), expense(), S('payday'), S('card'), bonus());
+
+  const lastOf = (type) => board.segments.flatMap((sg) => sg.spaces).filter((sp) => sp.type === type).pop();
+  const NOTE = 'Het is nooit te laat om te switchen van carrière.';
+  [lastOf('swapjob'), lastOf('newjob')].forEach((sp) => { if (sp) sp.note = NOTE; });
 }

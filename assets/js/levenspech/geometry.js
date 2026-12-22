@@ -214,7 +214,8 @@ export function layoutBoard(board, { withScenery = true } = {}) {
     const endsAtJoin = seg.next?.length === 1 && (preds.get(seg.next[0]) || 0) > 1;
     const a = seg.insetStart ?? (startsAtSplit ? INSET : 0);
     const b = seg.insetEnd ?? (endsAtJoin ? INSET : 0);
-    const gaps = crossings.filter((c) => c.arc[seg.id] !== undefined && (c.upper === seg.id || c.lower === seg.id)).map((c) => ({ c: c.arc[seg.id], H: c.reach })).sort((x, y) => x.c - y.c);
+    // bridgeTiles: de vakjes van een viaduct (de bovenste weg) mogen ook op de brug zelf staan, over de andere weg heen
+    const gaps = crossings.filter((c) => c.arc[seg.id] !== undefined && (c.upper === seg.id || c.lower === seg.id) && !(seg.bridgeTiles && c.upper === seg.id)).map((c) => ({ c: c.arc[seg.id], H: c.reach })).sort((x, y) => x.c - y.c);
     const arcs = tileArcs(total, n, a, b, gaps);
     seg.spaces.forEach((spec, i) => {
       const p = pointAt(seg.path, arcs[i]);
@@ -443,6 +444,7 @@ export function validateBoard(layout, { minDistance = 64 } = {}) {
   spaces.forEach((s) => {
     segs.forEach((sg) => {
       if (sg.id === s.segment || linkedSeg(sg, segs.find((x) => x.id === s.segment))) return;
+      if (segs.find((x) => x.id === s.segment)?.bridgeTiles && (layout.crossings || []).some((c) => c.upper === s.segment && c.lower === sg.id)) return; // vakje op een brug over deze weg
       const dist = clearanceTo(sg.path, s.x, s.y);
       if (dist < ROAD_HALF + 36) problems.push(`${s.id} staat te dicht bij de weg ${sg.id} (${Math.round(dist)})`);
     });

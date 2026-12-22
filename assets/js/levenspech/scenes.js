@@ -145,8 +145,9 @@ export function createScenes({ vehicleDefOf, houseDefOf }) {
       [{ transform: 'rotate(-4deg)' }, { transform: 'rotate(4deg)' }], { duration: 700 + i * 170, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' }));
     ctx.setCaption(`💒 ${p.name} en ${p.partner.name} lopen naar de kerk…`);
     const spawnX = 190;
-    const a = ctx.add(charHtml(family[0], p.color), `left:${spawnX}px;bottom:${GROUND - 4}px`);
-    const b = ctx.add(charHtml(family[1], family[1].shirt), `left:${spawnX + 40}px;bottom:${GROUND - 4}px`);
+    // beide figuren beginnen onzichtbaar (opacity 0): anders staat de partner meteen volledig in beeld, verdwijnt hij weer en vliegt hij er daarna in
+    const a = ctx.add(charHtml(family[0], p.color), `left:${spawnX}px;bottom:${GROUND - 4}px;opacity:0`);
+    const b = ctx.add(charHtml(family[1], family[1].shirt), `left:${spawnX + 40}px;bottom:${GROUND - 4}px;opacity:0`);
     await ctx.anim(a, [{ opacity: 0 }, { opacity: 1 }], 250);
     await ctx.anim(b, [{ opacity: 0 }, { opacity: 1 }], 200);
     const walkIn = Math.max(1, doorX - 40 - spawnX);
@@ -291,15 +292,16 @@ export function createScenes({ vehicleDefOf, houseDefOf }) {
   }
 
   // ------------------------------------------------------------------
-  // Break-up: de oude partner loopt weg (met een gebroken hart), de nieuwe liefde loopt binnen
+  // Break-up: de oude partner loopt weg (met een gebroken hart), de nieuwe liefde loopt binnen.
+  // Het uitmaken zelf toont alleen gebroken harten; daarna loopt de nieuwe liefde van rechts naar binnen.
   async function breakup({ player: p, old, next }) {
     const ctx = open(`${p.name} maakt het uit met ${old.name}`);
     const me = { ...p.avatar, shirt: p.color, kind: 'adult' };
     const meEl = ctx.add(charHtml(me, p.color), `left:300px;bottom:${GROUND - 4}px;opacity:0`);
     const oldEl = ctx.add(charHtml(old, '#e07aa0'), `left:372px;bottom:${GROUND - 4}px;opacity:0`);
-    ctx.setCaption(`💞 ${p.name} en ${old.name}…`);
+    ctx.setCaption(`💔 ${p.name} en ${old.name}…`);
     await Promise.all([ctx.anim(meEl, [{ opacity: 0 }, { opacity: 1 }], 300), ctx.anim(oldEl, [{ opacity: 0 }, { opacity: 1 }], 300)]);
-    ctx.burst(['💞', '💕'], 330, 130, 4);
+    ctx.burst(['💔'], 330, 130, 4);
     await ctx.wait(700);
     ctx.setCaption(`💔 ${p.name} maakt het uit met ${old.name}`);
     const heart = ctx.add('<span style="font-size:72px">💔</span>', `left:318px;bottom:${GROUND + 70}px;opacity:0`);
@@ -311,10 +313,12 @@ export function createScenes({ vehicleDefOf, houseDefOf }) {
       ctx.burst(['💧', '😢'], 340, 100, 6),
     ]);
     await ctx.anim(heart, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-40px) scale(.7)' }], 500);
-    ctx.setCaption('💘 Een nieuwe liefde komt eraan…');
-    const nextEl = ctx.add(charHtml(next, '#6aa7e0'), `left:640px;bottom:${GROUND - 4}px;opacity:0`);
+    ctx.setCaption('👀 Een nieuwe liefde komt eraan…');
+    // De nieuwe liefde krijgt een vaste breedte: een absoluut geplaatst element dat buiten de bühne begint (left = 640) heeft anders
+    // geen ruimte, krimpt naar breedte 0 en blijft daardoor onzichtbaar.
+    const nextEl = ctx.add(charHtml(next, '#6aa7e0'), `left:${STAGE_W}px;bottom:${GROUND - 4}px;width:58px;opacity:0`);
     await ctx.anim(nextEl, [{ opacity: 0 }, { opacity: 1 }], 300);
-    await walkTo(ctx, nextEl, -270, 1900);
+    await walkTo(ctx, nextEl, -(STAGE_W - 372), 1900);
     ctx.setCaption(`💘 ${next.name} stapt in!`);
     await ctx.burst(['💘', '❤️', '💖', '✨'], 380, 140, 12);
     await ctx.wait(900);

@@ -207,7 +207,7 @@ export function openAdmin({ container, store, statics, getContent, allSlots, onC
     if (list === 'careers') {
       fields = `${textField('name', 'Naam', item.name, 'required maxlength="40"')}${textField('emoji', 'Icoon (emoji)', item.emoji, 'maxlength="4"')}
         <label class="lp-ad-field">Omschrijving<textarea name="description" rows="2" maxlength="300">${escapeHtml(item.description || '')}</textarea></label>
-        ${numField('salary', 'Salaris per uitbetaling (€)', item.salary, 'min="0" step="500" required')}${numField('bonus', 'Startbonus (€, optioneel)', item.bonus || 0, 'min="0" step="500"')}
+        ${numField('salary', 'Salaris per uitbetaling (€)', item.salary, 'min="0" step="500" required')}${numField('bonus', 'Startbonus (€, optioneel)', item.bonus || 0, 'min="0" step="500"')}${numField('studyCost', 'Opleidingskosten (€, optioneel)', item.studyCost || 0, 'min="0" step="500"')}
         <label class="lp-ad-field">Grappig ontslagbericht (bv. "Je was een dokter, maar je opereerde de verkeerde patiënt.")<textarea name="fireMessage" rows="2" maxlength="220">${escapeHtml(item.fireMessage || '')}</textarea></label>
         <label class="lp-ad-field">Beschikbaar na<select name="requires">${opt('any', 'Beide routes', item.requires)}${opt('study', 'Alleen na studie', item.requires)}${opt('work', 'Alleen na direct werken', item.requires)}</select></label>
         <label class="lp-ad-field">Kleur<input type="color" name="color" value="${/^#[0-9a-f]{6}$/i.test(item.color || '') ? item.color : '#4a90d9'}"></label>${perksEditor(item.perks)}`;
@@ -278,7 +278,7 @@ export function openAdmin({ container, store, statics, getContent, allSlots, onC
       const field = PERK_TYPES[type].fields[0];
       return { type, [field]: Number(row.querySelector('[data-perk-value]').value) };
     });
-    if (list === 'careers') Object.assign(out, { name: get('name'), emoji: get('emoji'), description: get('description'), salary: Number(get('salary')), bonus: Number(get('bonus') || 0), fireReason: item.fireReason || '', fireMessage: String(get('fireMessage') || '').trim(), requires: get('requires'), color: get('color'), perks });
+    if (list === 'careers') Object.assign(out, { name: get('name'), emoji: get('emoji'), description: get('description'), salary: Number(get('salary')), bonus: Number(get('bonus') || 0), studyCost: Number(get('studyCost') || 0), fireReason: item.fireReason || '', fireMessage: String(get('fireMessage') || '').trim(), requires: get('requires'), color: get('color'), perks });
     if (list === 'lifeCards') {
       Object.assign(out, { title: get('title'), description: get('description'), money: Number(get('money') || 0), category: get('category'), emoji: get('emoji') || undefined, weight: Number(get('weight') ?? 1), stage: get('stage') || 'any' });
       if (get('damage')) { out.damage = get('damage'); if (get('damage') === 'house') out.requires = 'house'; else if (get('requires')) out.requires = get('requires'); else delete out.requires; } else { delete out.damage; if (get('requires')) out.requires = get('requires'); else delete out.requires; }
@@ -347,7 +347,7 @@ export function openAdmin({ container, store, statics, getContent, allSlots, onC
   // ---- tekenen ----------------------------------------------------------------------------
   function render() {
     const scroll = container.querySelector('.lp-ad-body')?.scrollTop || 0;
-    const loggedNote = store.remote ? 'Wijzigingen worden bewaard in Cloudflare en gelden op al je apparaten.' : 'De Worker is nog niet gekoppeld: wijzigingen worden alleen in deze browser bewaard.';
+    const loggedNote = store.remote ? '' : 'De Worker is nog niet gekoppeld: wijzigingen worden alleen in deze browser bewaard.';
     container.innerHTML = `
       <div class="lp-ad-panel" role="dialog" aria-modal="true" aria-label="Beheer van Levenspech">
         <header class="lp-ad-head"><h2>⚙️ Beheer</h2><p class="lp-ad-note">${loggedNote}</p>

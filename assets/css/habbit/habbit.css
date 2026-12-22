@@ -143,3 +143,5 @@ html{scrollbar-gutter:stable}
 .hb-titlebar h1 button{min-height:0;height:44px;padding-block:0}
 .hb .hb-top .hb-pill{background:color-mix(in srgb,var(--color-primary) 80%,#000);background-image:none;box-shadow:none;color:#fff}
 .hb .hb-top .hb-pill:hover,.hb .hb-top .hb-pill:focus-visible{background:color-mix(in srgb,var(--color-primary) 68%,#000);background-image:none}
+
+.hb-center{display:grid;place-items:center;min-height:60dvh;text-align:center;padding-inline:var(--space-3)}.hb-center p{margin:0;max-width:32rem}

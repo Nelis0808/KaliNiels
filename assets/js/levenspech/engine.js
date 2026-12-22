@@ -35,6 +35,8 @@ export function makeRng(seed = 1) {
 const newId = (rng) => `${Math.floor(rng() * 1e9).toString(36)}${Date.now().toString(36)}`;
 const rules = (env) => env.content.gameRules;
 export const spaceOf = (env, id) => env.layout.byId.get(id);
+/** Een vakje waar je wel stopt (of kiest), maar waarna de stappen die je nog had gewoon doorlopen: een splitsing en de autohandel (spaceTypes.carryOn). */
+export const isCarryOn = (env, space) => Boolean(space && env.statics.spaceTypes[space.type]?.carryOn);
 /** Een stopvakje (kerk, carrière, pensioen, ...). Het verplichte huis stopt je alleen zolang je nog geen huis hebt: alleen bij het EERSTE huis moet je stoppen. */
 export const isStop = (env, space, p = null) => Boolean(space && ((space.stop && !(p?.house && space.type === 'house')) || env.statics.spaceTypes[space.type]?.stop));
 
@@ -67,7 +69,7 @@ export function roundMoney(env, x) {
  *  "Betaal € 7.500." uit oudere kaarten worden weggehaald: het bedrag staat los op de kaart en kan dus nooit afwijken.
  *  {fireMessage} = het ontslagbericht van het beroep van `player` (alleen nodig op een ontslagkaart). */
 export function cardText(card, env = null, player = null) {
-  const eurs = (n) => `€ ${Math.abs(Math.round(Number(n) || 0)).toLocaleString('nl-NL')}`;
+  const eurs = (n) => `€\u00A0${Math.abs(Math.round(Number(n) || 0)).toLocaleString('nl-NL')}`;
   const e = card.effect || {};
   const step = env ? rules(env).moneyStep : 5000;
   return String(card.description || '')
@@ -109,11 +111,13 @@ export function createGame(env, setups) {
       avatar: { ...s.avatar },
       path,
       money: ownMoney + startLoan,
+      notes: {},             // de biljetten (zie "Biljetten" hieronder); wordt hieronder gevuld
       startLoan,
       pos: env.layout.startIds?.[path] || env.layout.startId,
       trail: [],
       chosen: null,
       career: null,
+      careerHistory: [],     // alle beroepen in volgorde van de tijd: [{ id, name, emoji }]
       raise: 0,
       partner: null,
       married: false,
@@ -134,7 +138,10 @@ export function createGame(env, setups) {
       tx: [],
     };
   });
-  return { v: 2, current: 0, round: 1, turns: 0, players, recent: [], numbers: {}, retiredCount: 0, finished: false, log: [] };
+  const state = { v: 2, current: 0, round: 1, turns: 0, players, recent: [], numbers: {}, retiredCount: 0, finished: false, log: [], denoms: [...env.content.money.map((m) => m.value)].filter((v) => v > 0).sort((a, b) => b - a) };
+  // startgeld in biljetten: de grootste biljetten eerst (150.000 = 100.000 + 50.000); daarna blijven de biljetten zoals ze binnenkomen
+  state.players.forEach((p) => { p.notes = {}; ensureNotes(state, p); });
+  return state;
 }
 
 export const activePlayers = (state) => state.players.filter((p) => !p.retired);
@@ -150,10 +157,83 @@ function record(state, p, amount, category, label) {
   if (p.tx.length > 80) p.tx.shift();
 }
 
-/** Geld erbij. category: income | reward | other | ... */
+// ---------------------------------------------------------------
+// Biljetten (de "portemonnee")
+// Elke speler heeft echte biljetten (p.notes = { '50000': 2, ... }). Krijg je geld, dan komen precies de biljetten van dat
+// bedrag erbij (55.000 = 1 × 50.000 + 1 × 5.000): er wordt NIETS samengevoegd of omgewisseld naar grotere biljetten.
+// Betaal je, dan geef je biljetten weg (liefst precies het bedrag) en krijg je zo nodig wisselgeld terug.
+// p.money blijft het saldo; een bedrag onder het kleinste biljet (bv. € 500) is losse "kleingeld" en staat niet in p.notes.
+// ---------------------------------------------------------------
+const DEFAULT_DENOMS = [100000, 50000, 20000, 10000, 5000];
+const denomsOf = (state) => (Array.isArray(state?.denoms) && state.denoms.length ? state.denoms : DEFAULT_DENOMS);
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+/** Een bedrag in biljetten van groot naar klein (alleen voor het bedrag dat NIEUW binnenkomt of als wisselgeld). */
+function greedyNotes(amount, denoms) {
+  let rest = Math.max(0, Math.round(amount));
+  const out = {};
+  denoms.forEach((d) => { const n = Math.floor(rest / d); if (n > 0) { out[d] = n; rest -= n * d; } });
+  return out;
+}
+export const notesSum = (p) => Object.entries(p.notes || {}).reduce((n, [v, c]) => n + Number(v) * c, 0);
+
+/** Zorgt dat p.notes klopt met p.money (bij een nieuw spel, een oud bewaard spel of een aangepast saldo): anders eenmalig opnieuw opbouwen. */
+export function ensureNotes(state, p) {
+  const denoms = denomsOf(state);
+  const small = Math.min(...denoms);
+  const sum = notesSum(p);
+  if (!p.notes || typeof p.notes !== 'object' || sum > Math.max(0, p.money) || Math.max(0, p.money) - sum >= small) p.notes = greedyNotes(p.money, denoms);
+  return p.notes;
+}
+function notesAdd(state, p, amount) {
+  ensureNotes(state, p);
+  Object.entries(greedyNotes(amount, denomsOf(state))).forEach(([v, c]) => { p.notes[v] = (p.notes[v] || 0) + c; });
+}
+/** Betaalt `amount` uit de biljetten (p.money is op dat moment nog NIET verlaagd). Eerst losse kleingeld, dan de biljetten waarmee het bedrag
+ *  precies kan; kan dat niet, dan de biljetten met de kleinste overschrijding, en het verschil komt als wisselgeld (grootste biljetten eerst) terug. */
+function notesTake(state, p, amount) {
+  ensureNotes(state, p);
+  const denoms = denomsOf(state);
+  const rest = p.money - notesSum(p);
+  const need = amount - Math.min(Math.max(0, rest), amount);
+  if (need <= 0) return;
+  const unit = denoms.reduce((g, d) => gcd(g, d), 0) || 1;
+  const bills = Object.entries(p.notes).flatMap(([v, c]) => Array.from({ length: c }, () => Number(v))).sort((a, b) => b - a);
+  const target = Math.ceil(need / unit);
+  const cap = target + Math.max(...denoms) / unit;
+  // dp[i][s] = minimaal aantal biljetten uit de eerste i biljetten voor precies s × unit
+  const INF = 1e9;
+  const dp = [Array(cap + 1).fill(INF)];
+  dp[0][0] = 0;
+  bills.forEach((b, i) => {
+    const w = b / unit;
+    const next = dp[i].slice();
+    for (let s = w; s <= cap; s += 1) if (dp[i][s - w] + 1 < next[s]) next[s] = dp[i][s - w] + 1;
+    dp.push(next);
+  });
+  let best = -1;
+  for (let s = target; s <= cap; s += 1) if (dp[bills.length][s] < INF) { best = s; break; }
+  if (best < 0) { p.notes = greedyNotes(p.money - amount, denoms); return; } // kan niet: nooit blijven hangen
+  let s = best;
+  for (let i = bills.length; i > 0; i -= 1) {
+    if (dp[i][s] !== dp[i - 1][s]) { const w = bills[i - 1] / unit; p.notes[bills[i - 1]] -= 1; s -= w; }
+  }
+  Object.keys(p.notes).forEach((k) => { if (p.notes[k] <= 0) delete p.notes[k]; });
+  const change = best * unit - need;
+  if (change > 0) Object.entries(greedyNotes(change, denoms)).forEach(([v, c]) => { p.notes[v] = (p.notes[v] || 0) + c; });
+}
+/** De biljetten van een speler, groot naar klein: [{ value, count }] (voor het scherm). */
+export function notesOf(state, p) {
+  ensureNotes(state, p);
+  return Object.entries(p.notes).map(([v, c]) => ({ value: Number(v), count: c })).filter((x) => x.count > 0).sort((a, b) => b.value - a.value);
+}
+
+/** Geld erbij. category: income | reward | other | ... De biljetten van dit bedrag komen er gewoon bij (niets wordt omgewisseld). */
 export function credit(state, p, amount, category, label) {
   const a = Math.round(amount);
   if (!a) return 0;
+  ensureNotes(state, p);
+  if (a > 0) notesAdd(state, p, a); else notesTake(state, p, -a);
   p.money += a;
   record(state, p, a, category, label);
   return a;
@@ -169,11 +249,13 @@ export function pay(env, state, p, amount, category, label, { mandatory = true }
   const a = Math.round(amount);
   const out = { ok: true, paid: a, loans: 0 };
   if (a <= 0) return { ...out, paid: 0 };
+  ensureNotes(state, p);
   if (p.money < a) {
     const loan = rules(env).loan;
     if (!mandatory) return { ok: false, paid: 0, loans: 0, short: a - p.money };
     if (loan.enabled && loan.unit > 0) {
       while (p.money < a) {
+        notesAdd(state, p, loan.unit);
         p.money += loan.unit;
         p.loans += 1;
         out.loans += 1;
@@ -181,6 +263,7 @@ export function pay(env, state, p, amount, category, label, { mandatory = true }
       }
     }
   }
+  notesTake(state, p, a);
   p.money -= a;
   record(state, p, -a, category, label);
   return out;
@@ -257,12 +340,29 @@ export function careerOptions(env, p, filter = 'any', count, state = null) {
   return out;
 }
 
+/** Houdt de loopbaan bij (voor het overzicht aan het eind): elk beroep dat je krijgt komt achteraan de tijdlijn. */
+function logCareer(p, c) {
+  if (!c) return;
+  if (!Array.isArray(p.careerHistory)) p.careerHistory = [];
+  p.careerHistory.push({ id: c.id, name: c.name, emoji: c.emoji || '' });
+}
+/** Alle beroepen van een speler in volgorde van de tijd (ook bij een oud bewaard spel: dan in elk geval het huidige beroep). */
+export function careerTimeline(p) {
+  const h = Array.isArray(p.careerHistory) ? p.careerHistory : [];
+  if (h.length) return h;
+  return p.career ? [{ id: p.career.id, name: p.career.name, emoji: p.career.emoji || '' }] : [];
+}
+
 export function chooseCareer(env, state, p, careerId) {
   const c = env.content.careers.find((x) => x.id === careerId);
   if (!c) return { ok: false, reason: 'Onbekende carrière.' };
+  if (!(p.careerHistory || []).length && p.career) logCareer(p, p.career); // oud bewaard spel: begin de tijdlijn met het beroep dat je al had
   p.career = careerSnap(c);
+  logCareer(p, p.career);
   if (c.bonus) credit(state, p, c.bonus, 'reward', `Startbonus ${c.name}`);
-  return { ok: true, career: c, bonus: c.bonus || 0 };
+  const studyCost = Math.max(0, Math.round(Number(c.studyCost) || 0));
+  if (studyCost) pay(env, state, p, studyCost, 'expense', `Opleiding ${c.name}`);
+  return { ok: true, career: c, bonus: c.bonus || 0, studyCost };
 }
 
 export function promote(state, p, raise) {
@@ -321,8 +421,11 @@ export function fire(env, state, p) {
 export function swapCareers(env, state, a, b) {
   const oldA = a.career;
   const oldB = b.career;
+  [[a, oldA], [b, oldB]].forEach(([x, old]) => { if (!(x.careerHistory || []).length && old) logCareer(x, old); });
   a.career = oldB;
   b.career = oldA;
+  logCareer(a, a.career);
+  logCareer(b, b.career);
   return { a: a.career, b: b.career, before: { a: oldA, b: oldB } };
 }
 
@@ -397,6 +500,13 @@ function makeChild(env, p, sibling = null) {
   };
 }
 
+/** Een naam voor een kindje: maximaal 15 tekens, alleen letters, cijfers, spatie, streepje en apostrof. Leeg = null (dan blijft het voorstel staan). */
+export const CHILD_NAME_MAX = 15;
+export function cleanChildName(raw) {
+  const t = String(raw ?? '').replace(/[^\p{L}\p{N} '’-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, CHILD_NAME_MAX).trim();
+  return t || null;
+}
+
 /** Hoeveel kinderen mogen er nog bij (maximum van de regels én de plekken in het voertuig)? */
 export function childRoom(env, p) {
   const byRule = rules(env).baby.maxChildren - p.children.length;
@@ -461,6 +571,7 @@ export function ensureHouseFunds(env, state, p) {
   const loan = rules(env).loan;
   let n = 0;
   while (p.money < need && loan.enabled && loan.unit > 0 && n < 30) {
+    notesAdd(state, p, loan.unit);
     p.money += loan.unit; p.loans += 1; n += 1;
     record(state, p, loan.unit, 'other', 'Lening van de bank (hypotheek)');
   }
@@ -680,7 +791,7 @@ export function buyInsurance(env, state, p, kind) {
 export const duelOpponents = (state, p) => state.players.filter((x) => x.id !== p.id && !x.retired);
 /** Omschrijving van een duel, altijd opgebouwd uit de echte bedragen (de titel in de config is alleen een naam). */
 export function duelTitle(v) {
-  const eurs = (n) => `€ ${Math.round(n).toLocaleString('nl-NL')}`;
+  const eurs = (n) => `€\u00A0${Math.round(n).toLocaleString('nl-NL')}`;
   const parts = [];
   if (v.winnerFromBank) parts.push(`de winnaar krijgt ${eurs(v.winnerFromBank)} van de bank`);
   if (v.loserToWinner) parts.push(`de verliezer betaalt de winnaar ${eurs(v.loserToWinner)}`);
@@ -744,8 +855,8 @@ export function resolveCasino(env, state, p, picks, stake, spin) {
 // Bord: lopen, vakjes, acties
 // ---------------------------------------------------------------
 
-/** Loopt `steps` vakjes vooruit. Stopt bij een stopvakje (kerk, carrière, pensioen) of het einde. Bij een splitsing stop je ook (om een
- *  route te kiezen), maar dat is geen echt stopvakje: de resterende stappen lopen daarna gewoon door (zie flow.js moveForward). */
+/** Loopt `steps` vakjes vooruit. Stopt bij een stopvakje (kerk, carrière, pensioen) of het einde. Bij een splitsing en bij de autohandel stop je ook
+ *  (om een route te kiezen / een voertuig te kopen), maar de resterende stappen lopen daarna gewoon door (zie flow.js moveForward). */
 export function walkForward(env, p, steps) {
   const path = [];
   let pos = p.pos;
@@ -759,7 +870,7 @@ export function walkForward(env, p, steps) {
     pos = nextId;
     chosen = null;
     const there = spaceOf(env, pos);
-    if (isStop(env, there, p) || there.type === 'fork') break;
+    if (isStop(env, there, p) || there.type === 'fork' || isCarryOn(env, there)) break;
   }
   return path;
 }
@@ -803,8 +914,9 @@ export function actionsForSpace(env, state, p, space) {
     case 'card': return [{ type: 'drawCard', stage: space.stage }];
     case 'mystery': return [{ type: 'mystery', count: rules(env).mystery.tile }];
     case 'duel': return [{ type: 'duel', stage: space.stage }];
-    case 'newjob': return [{ type: 'careerChoice', filter: 'any', mandatory: true, title: 'Nieuwe baan!', text: 'Je moet van baan wisselen. Kies een nieuw beroep (een baan van een andere speler wordt niet aangeboden).' }];
-    case 'swapjob': return [{ type: 'swapJob' }];
+    // Een nieuwe baan kiezen (niet ruilen): het ontslagbericht van je huidige beroep staat erbij als reden (showFire). `note` = extra zinnetje van dit vakje.
+    case 'newjob': return [{ type: 'careerChoice', filter: 'any', mandatory: true, showFire: true, note: space.note, title: 'Nieuwe baan!', text: 'Je moet van baan wisselen. Kies een nieuw beroep (een baan van een andere speler wordt niet aangeboden).' }];
+    case 'swapjob': return [{ type: 'swapJob', note: space.note }];
     case 'career': return [{ type: 'careerChoice', filter: space.filter || 'any', mandatory: space.mandatory !== false, title: space.title, text: space.text }];
     // zonder partner: kies er een; met een partner (nog niet getrouwd): blijf bij hem/haar of maak het uit en kies een nieuwe liefde
     case 'love': return p.married

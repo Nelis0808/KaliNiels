@@ -9,7 +9,7 @@
 // data aanpassen. Een NIEUW perk-TYPE bedenken = één regel in PERK_TYPES
 // hieronder + één plek in engine.js die het gebruikt (zoek op het type).
 //
-//   paydayExtra      { amount }  extra geld bij elke salarisuitbetaling
+//   paydayExtra      { amount, source? }  extra geld bij elke salarisuitbetaling (source = optioneel, bv. 'sponsoren')
 //   cardIncomeBoost  { pct }     % extra bij geld dat je van kaarten/gebeurtenissen WINT
 //   expenseDiscount  { pct }     % korting op onverwachte kosten (kaarten, gebeurtenissen, vakjes)
 //   houseDiscount    { pct }     % korting bij het kopen van een huis
@@ -19,10 +19,10 @@
 //   finalBonus       { amount }  telt mee bij het eindvermogen
 // =================================================================
 
-const eur = (n) => `€ ${Math.round(n).toLocaleString('nl-NL')}`;
+const eur = (n) => `€\u00A0${Math.round(n).toLocaleString('nl-NL')}`;
 
 export const PERK_TYPES = {
-  paydayExtra:     { label: (p) => `+${eur(p.amount)} extra bij elke uitbetaling`,        fields: ['amount'] },
+  paydayExtra:     { label: (p) => (p.source ? `+${eur(p.amount)} van ${p.source} bij elke uitbetaling` : `+${eur(p.amount)} extra bij elke uitbetaling`),        fields: ['amount'] },
   cardIncomeBoost: { label: (p) => `+${p.pct}% op gewonnen geld uit kaarten`,             fields: ['pct'] },
   expenseDiscount: { label: (p) => `${p.pct}% korting op onverwachte kosten`,             fields: ['pct'] },
   houseDiscount:   { label: (p) => `${p.pct}% korting op een huis`,                       fields: ['pct'] },

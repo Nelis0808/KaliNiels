@@ -46,7 +46,7 @@
     <section id="hero" class="hero lp-hero">
       <div class="container">
         <h1>🎡 Levenspech</h1>
-        <p>Studeren, werken, trouwen, kinderen en een huis. En dan maar hopen dat het geen pech wordt.</p>
+        <p>Studeren, werken, trouwen, kinderen en een huis.<br>En dan maar hopen dat het geen pech wordt.</p>
       </div>
     </section>
 
@@ -75,9 +75,11 @@
           <div id="lpBoard" class="lp-board-scroll"></div>
 
           <section class="lp-wheel-card" aria-label="Het rad">
-            <p id="lpBanner" class="lp-banner" aria-live="polite"></p>
+            <div class="lp-wheel-head">
+              <p id="lpBanner" class="lp-banner" aria-live="polite"></p>
+              <p id="lpWheelHint" class="lp-wheel-hint" aria-live="polite"></p>
+            </div>
             <div id="lpWheel" class="lp-wheel" role="button" tabindex="-1" aria-label="Draairad. Sleep in een cirkel en laat los, of druk op Enter om te draaien." aria-disabled="true"></div>
-            <p id="lpWheelHint" class="lp-wheel-hint" aria-live="polite"></p>
             <button type="button" id="lpSpinBtn" class="btn btn-primary lp-spin-btn" disabled>🎲 Draai het rad</button>
           </section>
 

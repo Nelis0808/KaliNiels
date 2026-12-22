@@ -112,7 +112,7 @@ const years = () => `<span class="hb-years">${btn('prevY', 'Vorig jaar', '‹', 
 function render() {
   if (!getAuth()) return;
   const status = message ? `<p role="status">${message}</p>` : '';
-  if (!data) { app.innerHTML = status; return; }
+  if (!data) { app.innerHTML = message ? `<div class="hb-center">${status}</div>` : ''; return; } // laden / foutmelding: midden op de pagina
   const h = habit();
   if (!h) {
     app.innerHTML = `<div class="hb-top"><h1 class="hb-home"><a href="#" data-a="home">Habits</a></h1>${years()}${btn('sort', 'Habits beheren', sorting ? 'Opslaan' : '⋯', sorting ? 'class="btn btn-primary hb-pill"' : '')}</div>${status}

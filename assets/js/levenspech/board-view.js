@@ -149,8 +149,8 @@ export function boardSvgMarkup({ layout, board, spaceTypes }) {
     const title = `${t.label}${s.title ? `: ${s.title}` : ''}${s.text ? ` — ${s.text}` : s.type !== 'event' ? ` — ${t.text}` : ''}`;
     const dark = s.type === 'church' || s.type === 'house' || s.type === 'retire' || s.type === 'career';
     const shape = s.type === 'fork'
-      ? `<rect x="${-half * 0.78}" y="${-half * 0.78}" width="${half * 1.56}" height="${half * 1.56}" rx="10" transform="rotate(45)" fill="${t.color}" stroke="#2c2a4a" stroke-width="4"/>`
-      : `<rect x="${-half}" y="${-half}" width="${size}" height="${size}" rx="${size * 0.28}" fill="${t.color}" stroke="${dark ? '#2c2a4a' : '#fff'}" stroke-width="${dark ? 4 : 3.5}"/>`;
+      ? `<rect x="${-half * 0.78}" y="${-half * 0.78}" width="${half * 1.56}" height="${half * 1.56}" rx="10" transform="rotate(45)" fill="${s.color || t.color}" stroke="#2c2a4a" stroke-width="4"/>`
+      : `<rect x="${-half}" y="${-half}" width="${size}" height="${size}" rx="${size * 0.28}" fill="${s.color || t.color}" stroke="${dark ? '#2c2a4a' : '#fff'}" stroke-width="${dark ? 4 : 3.5}"/>`;
     // de onbekende kaart: gele tegel met een oranje 16:9-kaartje met "Levenspech"
     const symbol = t.icon === 'levenspech-card'
       ? `<g transform="translate(${-27} ${-15.3}) scale(${54 / 160})">${levenspechCardInner()}</g>`
@@ -243,7 +243,7 @@ export function createBoardView(container, { layout, board, spaceTypes, onSpaceC
   }).observe(parent);
 
   let drag = null;
-  const cam = { raf: 0, x: 0, y: 0, tx: 0, ty: 0, t: 0 };
+  const cam = { raf: 0, x: 0, y: 0, tx: 0, ty: 0, t: 0, vx: 0, vy: 0 };
   container.addEventListener('pointerdown', (e) => {
     if (e.button > 0 || !container.classList.contains('lp-pannable')) return;
     cancelAnimationFrame(cam.raf); cam.raf = 0; // zelf slepen wint van de camera
@@ -388,15 +388,26 @@ export function createBoardView(container, { layout, board, spaceTypes, onSpaceC
         return;
       }
       if (cam.raf) return; // loopt al: het doel is bijgewerkt en de camera glijdt er vanzelf heen
-      cam.x = container.scrollLeft; cam.y = container.scrollTop; cam.t = performance.now();
+      cam.x = container.scrollLeft; cam.y = container.scrollTop; cam.t = performance.now(); cam.vx = 0; cam.vy = 0;
+      // Zachte start en zachte stop, met een maximumsnelheid: een grote sprong (bv. naar de volgende speler) duurt dus
+      // iets langer en voelt net zo rustig als een vakje vooruit.
+      const VMAX = 1500; // pixels per seconde
       const frame = (now) => {
         const dt = Math.min(0.05, (now - cam.t) / 1000);
         cam.t = now;
-        const a = 1 - Math.exp(-dt * 6); // zachte uitloop, onafhankelijk van de framerate
-        cam.x += (cam.tx - cam.x) * a;
-        cam.y += (cam.ty - cam.y) * a;
+        const dx = cam.tx - cam.x;
+        const dy = cam.ty - cam.y;
+        const dist = Math.hypot(dx, dy);
+        const want = Math.min(VMAX, dist * 2.4);
+        const wx = dist ? (dx / dist) * want : 0;
+        const wy = dist ? (dy / dist) * want : 0;
+        const a = 1 - Math.exp(-dt * 7); // de snelheid groeit geleidelijk naar de gewenste snelheid
+        cam.vx += (wx - cam.vx) * a;
+        cam.vy += (wy - cam.vy) * a;
+        cam.x += cam.vx * dt;
+        cam.y += cam.vy * dt;
         container.scrollLeft = cam.x; container.scrollTop = cam.y;
-        if (Math.abs(cam.tx - cam.x) < 0.5 && Math.abs(cam.ty - cam.y) < 0.5) { cam.raf = 0; return; }
+        if (dist < 0.8 && Math.hypot(cam.vx, cam.vy) < 20) { container.scrollLeft = cam.tx; container.scrollTop = cam.ty; cam.raf = 0; return; }
         cam.raf = requestAnimationFrame(frame);
       };
       cam.raf = requestAnimationFrame(frame);

@@ -42,7 +42,7 @@ const failures = [];
   console.log('huizen → onbekende kaarten:', defaultContent.houses.map((h) => `${h.name} € ${h.price.toLocaleString('nl-NL')} = ${h.mystery ?? mh(h)}`).join(' | '), `(gewichtstotaal ${w})`);
 }
 
-// Bord-audit: 1 autohandel (stop), 2 huizenvakjes (eerste = verplicht + stop), geen verzekeraar, ruilvakje stopt en geeft een extra worp
+// Bord-audit: 1 autohandel (stop), 2 huizenvakjes (eerste = verplicht + stop), geen verzekeraar, ruilvakje is geen stop meer (alleen als je erop landt) en de autohandel stopt maar je loopt door
 {
   const all = layout.spaces;
   const n = (t) => all.filter((x) => x.type === t);
@@ -53,8 +53,8 @@ const failures = [];
   if (mand.length !== 1) failures.push('precies 1 huizenvakje moet verplicht zijn en een stopvakje');
   if (!E.isStop({ statics: staticContent }, n('car')[0])) failures.push('de autohandel is geen stopvakje');
   const st = staticContent.spaceTypes;
-  if (!st.swapjob.stop || !st.swapjob.extraSpin) failures.push('beroep ruilen moet stoppen en een extra worp geven');
-  if (!st.car.extraSpin) failures.push('de autohandel moet een extra worp geven');
+  if (st.swapjob.stop || st.swapjob.extraSpin) failures.push('beroep ruilen mag niet verplicht stoppen of een extra worp geven');
+  if (st.car.extraSpin || !st.car.carryOn) failures.push('de autohandel stopt, maar de overige stappen lopen door (geen extra worp)');
   const second = n('house').find((h) => !h.mandatory);
   if (E.isStop({ statics: staticContent }, second, { house: { id: 'x' } })) failures.push('het tweede huizenvakje mag je niet laten stoppen');
   console.log(`bord: ${n('car').length} autohandel, ${n('house').length} huizenvakjes, ${n('insurance').length} verzekeraars, ${n('swapjob').length} ruilvakjes`);
