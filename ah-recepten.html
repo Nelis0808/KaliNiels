@@ -100,13 +100,13 @@
           <div id="reptSortRow" class="rpt-sort-row">
             <label for="reptSortSelect">↕️ Sorteren</label>
             <select id="reptSortSelect">
-              <option value="default">Standaard</option>
-              <option value="kcal">Gezondst eerst (minste kcal)</option>
-              <option value="time">Snelst klaar (kortste tijd)</option>
-              <option value="title">Naam (A–Z)</option>
+              <option value="default" selected>Standaard</option>
+              <option value="title">Naam (A-Z)</option>
+              <option value="time">Snelste klaar</option>
+              <option value="kcal">Gezondste eerst</option>
             </select>
-            <button type="button" id="reptFilterFast" class="rpt-chip" aria-pressed="false">⚡ Max. 30 min</button>
-            <button type="button" id="reptFilterLight" class="rpt-chip" aria-pressed="false">🥗 Max. 500 kcal</button>
+            <label class="rpt-chip rpt-maxfilter" for="reptMaxMinutes" id="reptFilterFast">⚡ Max. <input type="number" id="reptMaxMinutes" min="1" max="2880" step="1" inputmode="numeric" placeholder="30" aria-label="Maximale bereidingsduur in minuten"> min</label>
+            <label class="rpt-chip rpt-maxfilter" for="reptMaxKcal" id="reptFilterLight">🥗 Max. <input type="number" id="reptMaxKcal" min="1" max="5000" step="1" inputmode="numeric" placeholder="500" aria-label="Maximaal aantal kcal per persoon"> kcal</label>
           </div>
 
           <!-- Aantal personen: standaardwaarde voor elk recept dat je

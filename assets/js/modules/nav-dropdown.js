@@ -101,6 +101,14 @@ export function initNavDropdown() {
   }
 
   const submenus = qsa('.nav-submenu-item', menu).map((item) => setupSubmenu(item, menu));
+
+  // Hamburgermenu (smal scherm): klapt een groep onderaan de lijst open, dan scrollt het menu mee naar beneden, zodat de nieuwe opties
+  // niet achter de adresbalk blijven. Bij dichtklappen krimpt de lijst vanzelf terug (de browser houdt de scrollpositie binnen de lijst).
+  menu.addEventListener('submenu-open', (event) => {
+    if (!window.matchMedia(STACKED_QUERY).matches) return;
+    const target = event.target;
+    requestAnimationFrame(() => requestAnimationFrame(() => target.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })));
+  });
   const closeSubmenus = (exceptItem = null) => submenus.forEach((sub) => { if (sub.item !== exceptItem) sub.close(); });
 
   // Closes the dropdown and updates aria-expanded

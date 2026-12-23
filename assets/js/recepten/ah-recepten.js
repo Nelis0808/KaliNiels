@@ -326,6 +326,8 @@ export function initAhRecepten() {
   const sortSelect = qs('#reptSortSelect', root);
   const filterFastBtn = qs('#reptFilterFast', root);
   const filterLightBtn = qs('#reptFilterLight', root);
+  const maxMinutesInput = qs('#reptMaxMinutes', root);
+  const maxKcalInput = qs('#reptMaxKcal', root);
 
   const modalOverlay = document.getElementById('reptModalOverlay');
   const modalClose = document.getElementById('reptModalClose');
@@ -467,16 +469,14 @@ export function initAhRecepten() {
   let currentMeta = { count: 0, fallbackUsed: false, emptyMessage: '' };
 
   // Sorteren + snelfilters (alleen voor wat nu op het scherm staat).
-  const FAST_MAX_MINUTES = 30;
-  const LIGHT_MAX_KCAL = 500;
-  const sortState = { key: 'default', fast: false, light: false };
+  const sortState = { key: 'default', maxMinutes: null, maxKcal: null }; // maximum door jou ingevuld, null = geen filter
 
   const poolCache = new Map(); // "type|query" -> recipes of that stored list
 
   function syncSortControls() {
     sortSelect.value = sortState.key;
-    filterFastBtn.setAttribute('aria-pressed', String(sortState.fast));
-    filterLightBtn.setAttribute('aria-pressed', String(sortState.light));
+    filterFastBtn.classList.toggle('is-active', sortState.maxMinutes !== null);
+    filterLightBtn.classList.toggle('is-active', sortState.maxKcal !== null);
   }
 
   // Applies filters + sort to `currentRecipes` and draws the cards + status.
@@ -490,8 +490,8 @@ export function initAhRecepten() {
     }
 
     let list = currentRecipes.slice();
-    if (sortState.fast) list = list.filter((r) => { const m = numberOf(r.cookTimeMinutes); return m !== null && m <= FAST_MAX_MINUTES; });
-    if (sortState.light) list = list.filter((r) => { const k = numberOf(r.kcal); return k !== null && k <= LIGHT_MAX_KCAL; });
+    if (sortState.maxMinutes !== null) list = list.filter((r) => { const m = numberOf(r.cookTimeMinutes); return m !== null && m <= sortState.maxMinutes; });
+    if (sortState.maxKcal !== null) list = list.filter((r) => { const k = numberOf(r.kcal); return k !== null && k <= sortState.maxKcal; });
 
     const valueOf = { kcal: (r) => numberOf(r.kcal), time: (r) => numberOf(r.cookTimeMinutes) }[sortState.key];
     let missing = 0;
@@ -907,16 +907,19 @@ export function initAhRecepten() {
     sortState.key = sortSelect.value;
     if (state.mode !== 'favorites') renderResults();
   });
-  filterFastBtn.addEventListener('click', () => {
-    sortState.fast = !sortState.fast;
+  const maxOf = (input) => { const n = parseInt(input.value, 10); return Number.isFinite(n) && n > 0 ? n : null; };
+  maxMinutesInput.addEventListener('input', () => {
+    sortState.maxMinutes = maxOf(maxMinutesInput);
     syncSortControls();
     if (state.mode !== 'favorites') renderResults();
   });
-  filterLightBtn.addEventListener('click', () => {
-    sortState.light = !sortState.light;
+  maxKcalInput.addEventListener('input', () => {
+    sortState.maxKcal = maxOf(maxKcalInput);
     syncSortControls();
     if (state.mode !== 'favorites') renderResults();
   });
+  preventNumberInputScroll(maxMinutesInput);
+  preventNumberInputScroll(maxKcalInput);
 
   // Native number inputs also change value on mouse-wheel scroll while
   // focused, and browsers already draw their own up/down arrows on top

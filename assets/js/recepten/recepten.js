@@ -733,6 +733,51 @@ export function initRecepten() {
   // ---- Initial load --------------------------------------------------
   // Favorites are fetched in parallel instead of awaited first: a slow or
   // failing favorites request must never hold up the recipe grid itself.
+  // ---- Sorteren + max. tijd / kcal (zelfde keuzes als op Recepten-Eigen en Recepten-AH) ----
+  // De kaarten komen in delen binnen ("Meer laden"); daarom wordt er gesorteerd (CSS-volgorde) en gefilterd (verbergen) op de kaarten die er
+  // nu staan, en gebeurt dat opnieuw zodra er kaarten bijkomen of verdwijnen.
+  const sortSelect = qs('#reptSortSelect', root);
+  const sortRowEl = qs('#reptSortRow', root);
+  const maxMinutesInput = qs('#reptMaxMinutes', root);
+  const maxKcalInput = qs('#reptMaxKcal', root);
+  const maxOf = (input) => { const n = parseInt(input.value, 10); return Number.isFinite(n) && n > 0 ? n : null; };
+  const numOf = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+  let applying = false;
+  function applyListView() {
+    if (applying) return;
+    applying = true;
+    const maxMinutes = maxOf(maxMinutesInput);
+    const maxKcal = maxOf(maxKcalInput);
+    qs('#reptFilterFast', root)?.classList.toggle('is-active', maxMinutes !== null);
+    qs('#reptFilterLight', root)?.classList.toggle('is-active', maxKcal !== null);
+    const key = sortSelect.value;
+    const cards = [...resultsEl.querySelectorAll('.rpt-card')];
+    const info = cards.map((card, index) => {
+      const r = recipesById.get(card.dataset.id) || {};
+      return { card, index, title: String(r.title || ''), time: numOf(r.cookTimeMinutes), kcal: numOf(r.kcal) };
+    });
+    const valueOf = { time: (x) => x.time, kcal: (x) => x.kcal }[key];
+    let sorted = info.slice();
+    if (valueOf) sorted.sort((x, y) => { const a = valueOf(x); const b = valueOf(y); if (a === null && b === null) return x.index - y.index; if (a === null) return 1; if (b === null) return -1; return a - b || x.index - y.index; });
+    else if (key === 'title') sorted.sort((x, y) => x.title.localeCompare(y.title, 'nl', { sensitivity: 'base' }));
+    const rank = new Map(sorted.map((x, i) => [x.card, i]));
+    info.forEach((x) => {
+      x.card.style.order = key === 'default' ? '' : String(rank.get(x.card));
+      const hide = (maxMinutes !== null && !(x.time !== null && x.time <= maxMinutes)) || (maxKcal !== null && !(x.kcal !== null && x.kcal <= maxKcal));
+      x.card.hidden = hide;
+      x.card.style.display = hide ? 'none' : '';
+    });
+    applying = false;
+  }
+  new MutationObserver(applyListView).observe(resultsEl, { childList: true });
+  sortSelect.addEventListener('change', applyListView);
+  maxMinutesInput.addEventListener('input', applyListView);
+  maxKcalInput.addEventListener('input', applyListView);
+  preventNumberInputScroll(maxMinutesInput);
+  preventNumberInputScroll(maxKcalInput);
+  const syncSortRowVisibility = () => sortRowEl.classList.toggle('hidden', state.mode === 'favorites');
+  new MutationObserver(syncSortRowVisibility).observe(resultsEl, { childList: true });
+
   (function init() {
     pruneClientCache();
     renderTabs();

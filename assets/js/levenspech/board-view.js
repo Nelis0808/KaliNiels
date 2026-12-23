@@ -146,7 +146,8 @@ export function boardSvgMarkup({ layout, board, spaceTypes }) {
     const big = s.type === 'start' ? 1.25 : s.type === 'church' || s.type === 'fork' || s.type === 'house' ? 1.15 : 1;
     const size = TILE * big;
     const half = size / 2;
-    const title = `${t.label}${s.title ? `: ${s.title}` : ''}${s.text ? ` — ${s.text}` : s.type !== 'event' ? ` — ${t.text}` : ''}`;
+    // Geldprijs en onverwachte kosten laten bij het aanwijzen alleen de naam van het vakje zien (niet wat er precies gebeurt)
+    const title = (s.type === 'bonus' || s.type === 'expense') ? t.label : `${t.label}${s.title ? `: ${s.title}` : ''}${s.text ? ` — ${s.text}` : s.type !== 'event' ? ` — ${t.text}` : ''}`;
     const dark = s.type === 'church' || s.type === 'house' || s.type === 'retire' || s.type === 'career';
     const shape = s.type === 'fork'
       ? `<rect x="${-half * 0.78}" y="${-half * 0.78}" width="${half * 1.56}" height="${half * 1.56}" rx="10" transform="rotate(45)" fill="${s.color || t.color}" stroke="#2c2a4a" stroke-width="4"/>`

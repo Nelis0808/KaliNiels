@@ -104,15 +104,16 @@ export function buildWheelSvg(count) {
     const [px, py] = polar(C, C, 138, i * seg);
     return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="4.2" fill="#fff8d6" stroke="#b8860b" stroke-width="1.2"/>`;
   }).join('');
-  return `<svg class="lp-wheel-svg" viewBox="0 0 300 300" aria-hidden="true">
-    <circle cx="150" cy="150" r="148" fill="#2c2a4a"/>
-    <g class="lp-wheel-rot">${wedges}<g class="lp-wheel-pegs">${pegs}</g></g>
-    <circle cx="150" cy="150" r="147" fill="none" stroke="#f5c518" stroke-width="2.5"/>
+  // Vier lagen op elkaar: vast (donkere rand), draaiend (de vakken; alleen deze draait, via een CSS-transform op een eigen laag,
+  // zodat de telefoon het rad soepel kan laten draaien zonder elk beeldje opnieuw te tekenen), vast (gouden rand en midden) en het wijzertje.
+  const open = '<svg class="lp-wheel-layer lp-wheel-layer-ID" viewBox="0 0 300 300" aria-hidden="true">';
+  return `<svg class="lp-wheel-svg" viewBox="0 0 300 300" aria-hidden="true"><circle cx="150" cy="150" r="148" fill="#2c2a4a"/></svg>
+    ${open.replace('ID', 'spin')}<g class="lp-wheel-rot">${wedges}<g class="lp-wheel-pegs">${pegs}</g></g></svg>
+    ${open.replace('ID', 'top')}<circle cx="150" cy="150" r="147" fill="none" stroke="#f5c518" stroke-width="2.5"/>
     <circle class="lp-hub" cx="150" cy="150" r="30" fill="#fff" stroke="#2c2a4a" stroke-width="5"/>
     <circle cx="150" cy="150" r="22" fill="#f5c518"/>
-    <text x="150" y="150" text-anchor="middle" dominant-baseline="central" class="lp-hub-text">DRAAI</text>
-    <g class="lp-flapper"><path d="M150 2 L139 24 Q150 34 161 24Z" fill="#ef476f" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="150" cy="10" r="3" fill="#fff"/></g>
-  </svg>`;
+    <text x="150" y="150" text-anchor="middle" dominant-baseline="central" class="lp-hub-text">DRAAI</text></svg>
+    ${open.replace('ID', 'flap')}<g class="lp-flapper"><path d="M150 2 L139 24 Q150 34 161 24Z" fill="#ef476f" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="150" cy="10" r="3" fill="#fff"/></g></svg>`;
 }
 
 /** Tikgeluidje (WebAudio), alleen als de speler het aanzet. */
@@ -145,7 +146,7 @@ function createTicker() {
 export function createWheel(root, { count = 10, rng = Math.random, reducedMotion = false, onState = () => {} } = {}) {
   root.innerHTML = buildWheelSvg(count);
   const svg = root.querySelector('.lp-wheel-svg');
-  const rot = root.querySelector('.lp-wheel-rot');
+  const spinLayer = root.querySelector('.lp-wheel-layer-spin');
   const flapper = root.querySelector('.lp-flapper');
   const segs = [...root.querySelectorAll('.lp-seg')];
   const tick = createTicker();
@@ -162,7 +163,7 @@ export function createWheel(root, { count = 10, rng = Math.random, reducedMotion
   const seg = 360 / count;
 
   function render(dir = 1) {
-    rot.setAttribute('transform', `rotate(${theta.toFixed(2)} 150 150)`);
+    spinLayer.style.transform = `rotate(${theta.toFixed(2)}deg)`;
     const idx = segmentAt(theta, count);
     if (idx !== lastIndex) { lastIndex = idx; if (sound && spinning) tick(); }
     const m = mod(-theta, seg);

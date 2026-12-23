@@ -408,3 +408,22 @@ export const board = {
   const NOTE = 'Het is nooit te laat om te switchen van carrière.';
   [lastOf('swapjob'), lastOf('newjob')].forEach((sp) => { if (sp) sp.note = NOTE; });
 }
+
+// Het platteland heeft een vaste volgorde: geldprijs, onverwachte kosten, onbekende kaart, geldprijs, levenswegkaart, geldprijs, levenswegkaart, liefde.
+// Een vakje dat al het juiste type heeft blijft zoals het was; de rest wordt na het genereren aangepast met een eigen vaste reeks,
+// zodat de rest van het bord ongewijzigd blijft.
+{
+  const pl = board.segments.find((x) => x.id === 'platteland');
+  const ORDER = ['bonus', 'expense', 'mystery', 'bonus', 'card', 'bonus', 'card', 'love'];
+  let a = 20261222;
+  const rnd = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const [lo, hi] = RANGE.early;
+  const amount = (to) => lo + Math.round(((hi - lo) / 5000) * to * rnd()) * 5000;
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  ORDER.forEach((type, i) => {
+    if (pl.spaces[i]?.type === type) return;
+    if (type === 'bonus') { const [t, x] = pick(BONUS_TEXTS.early); pl.spaces[i] = S('bonus', { amount: amount(0.7), title: t, text: x }); }
+    else if (type === 'expense') { const [t, x] = pick(EXPENSE_TEXTS.early); pl.spaces[i] = S('expense', { amount: amount(0.8), title: t, text: x }); }
+    else pl.spaces[i] = S(type);
+  });
+}

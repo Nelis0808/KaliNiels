@@ -93,7 +93,6 @@
 .hb-legend.big{grid-template-columns:var(--lw)}
 .hb-legsticky .hb-addpill{display:none}
  .hb-sticky>*{width:auto}
- .hb-addpill.m{display:flex;width:max-content;margin:var(--space-3) auto 0}
  .hb-sticky{width:auto;align-items:center}
  .hb-tools{display:flex;flex-wrap:wrap;justify-content:center}
  .hb-tools>span:empty{display:none}
@@ -104,7 +103,6 @@
 .hb-dlg .pick[aria-pressed=true]{box-shadow:none;outline-color:var(--color-primary)}
 .hb .hb-m{padding:0!important;margin:0!important}
 .hb-card{container-type:inline-size}
-@media(min-width:900px){.hb-addpill.m{display:none}}
 .hb-top h1{text-align:left}
 .hb-dlg form.menu{display:grid;gap:12px}
 .hb-dlg .preset:disabled{opacity:.2;cursor:not-allowed}
@@ -116,7 +114,6 @@ html{scrollbar-gutter:stable}
 .hb-top>.hb-pill{width:calc((100cqw - (var(--dcols) - 1)*var(--dgap))/var(--dcols));min-width:0}
 .hb-tile h2[data-a]{cursor:text}
 .hb-addpill{width:var(--btnw);white-space:normal;line-height:1.1}
-.hb-addpill.m{width:max-content}
 .hb-cols.month .hb-legend.big>.item:nth-child(-n+2) .nm,.hb-cols.year .hb-legend.big>.item:nth-child(-n+2) .nm{align-items:center;padding-bottom:0}
 .hb-dlg .hb-row>.btn{flex:1}
 .hb-dlg label.wheel{display:grid;place-items:center;position:relative;margin:0;border:1px solid var(--color-border);background:var(--color-bg)}
@@ -145,3 +142,37 @@ html{scrollbar-gutter:stable}
 .hb .hb-top .hb-pill:hover,.hb .hb-top .hb-pill:focus-visible{background:color-mix(in srgb,var(--color-primary) 68%,#000);background-image:none}
 
 .hb-center{display:grid;place-items:center;min-height:60dvh;text-align:center;padding-inline:var(--space-3)}.hb-center p{margin:0;max-width:32rem}
+
+/* ---- phone only (<900px). Everything above 900px is untouched. ---- */
+.hb-addpill .pl-plus{display:none}
+@media(max-width:899px){
+ /* manage mode: no year switcher, "Habits" stays on one line */
+ .hb-top h1{white-space:nowrap}
+ .hb-top.is-sorting{grid-template-columns:1fr auto}
+ .hb-top.is-sorting .hb-years{display:none}
+
+ .hb-cols{--lw:4.2rem}
+ /* button bar: sits under the sticky site header, never behind it */
+ #hbApp .hb-rail{top:var(--hdr,77px);z-index:6;padding:.6rem 0 .6rem}
+ #hbApp .hb-sticky .hb-nav{min-height:44px;min-width:44px}
+ /* smaller numbers */
+ .hb .hb-month button{font-size:.8rem;font-weight:600}
+ .hb-month b{font-size:.72rem}
+ .hb-days h2{font-size:1rem}
+ .hb-year.big>span{font-size:min(.78rem,calc(var(--c)*.64));line-height:1;text-align:center}
+ .hb-year.big b{font-size:min(.78rem,calc(var(--c)*.64))}
+ .hb-year.big{grid-template-columns:1.3rem repeat(12,var(--c))}
+ .hb-cols.year{--c:min(2.1rem,calc((100cqw - 1.3rem - 12*var(--g) - var(--p) - var(--lw))/12))}
+ /* colour legend: slides along while scrolling; names never collide with the colour blocks */
+ #hbApp .hb-cols .hb-legsticky{position:sticky;top:calc(var(--hdr,77px) + var(--rail,3.8rem) + .4rem);gap:.9rem;max-height:calc(100dvh - var(--hdr,77px) - var(--rail,3.8rem) - .8rem);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:2px}
+ #hbApp .hb-cols .hb-legsticky::-webkit-scrollbar{display:none}
+ #hbApp .hb-cols .hb-legend.big{row-gap:.75rem}
+ #hbApp .hb-cols .hb-legend.big>.item{gap:3px}
+ #hbApp .hb-cols .hb-legend.big>.item .nm{height:auto;min-height:0;padding:0;align-items:flex-end}
+ #hbApp .hb-cols .hb-legend.big>.item .nm .t{font-size:.68rem;line-height:1.12;font-weight:700}
+ #hbApp .hb-cols .big .sw{height:2rem;width:var(--lw)}
+ /* round + button instead of the pill at the bottom */
+ #hbApp .hb-legsticky .hb-addpill{display:flex;flex:none;width:3rem;height:3rem;min-width:3rem;min-height:3rem;padding:0;border-radius:50%;font-size:0;line-height:0;box-shadow:var(--shadow-sm)}
+ #hbApp .hb-addpill .flip{display:none}
+ #hbApp .hb-addpill .pl-plus{display:block;font-size:2rem;line-height:1;font-weight:600;margin-top:-.1rem}
+}

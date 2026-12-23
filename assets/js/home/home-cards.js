@@ -35,5 +35,9 @@ export function initHomeCards() {
   const grid = document.getElementById('pageCardsGrid');
   if (!grid) return; // not on the home page
 
-  grid.innerHTML = siteConfig.pages.map(renderCard).join('');
+  // ALFABETISCHE VOLGORDE (op titel, Nederlandse sortering) — dit geldt ALTIJD voor #pageCardsGrid, ook voor pagina's die later
+  // aan siteConfig.pages worden toegevoegd: de volgorde in config.js maakt hier niet uit. Sorteer niet op een andere manier
+  // en voeg geen kaarten met de hand toe in index.html.
+  const alphabetical = [...siteConfig.pages].sort((a, b) => String(a.title).localeCompare(String(b.title), 'nl', { sensitivity: 'base', numeric: true }));
+  grid.innerHTML = alphabetical.map(renderCard).join('');
 }

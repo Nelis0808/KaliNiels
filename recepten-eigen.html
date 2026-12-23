@@ -77,7 +77,7 @@
         <!-- Zoeken in naam, beschrijving, categorieën en ingrediënten -->
         <div class="rpt-search-row">
           <label for="rpeSearch" class="sr-only">Zoeken in je recepten</label>
-          <input type="search" id="rpeSearch" placeholder="🔎 Zoek in je recepten, bv. kip, pasta, pittig…" maxlength="80" autocomplete="off">
+          <input type="search" id="rpeSearch" placeholder="🔎 Zoek in je recepten: kip, pasta, pittig…" maxlength="80" autocomplete="off">
         </div>
 
         <!-- Sorteren + filters op wat nu getoond wordt. Recepten zonder kcal/tijd komen bij
@@ -85,26 +85,26 @@
         <div class="rpt-sort-row">
           <label for="rpeSort">↕️ Sorteren</label>
           <select id="rpeSort">
-            <option value="newest">Nieuwste eerst</option>
-            <option value="rating">Hoogste rating</option>
-            <option value="kcal">Gezondst eerst (minste kcal)</option>
-            <option value="time">Snelst klaar (kortste tijd)</option>
-            <option value="title">Naam (A–Z)</option>
+            <option value="title">Naam (A-Z)</option>
+            <option value="rating">Hoogste Rating</option>
+            <option value="time">Snelste klaar</option>
+            <option value="newest" selected>Nieuwste eerst</option>
+            <option value="kcal">Gezondste eerst</option>
           </select>
           <label for="rpeCourseFilter" class="sr-only">Soort gerecht</label>
           <select id="rpeCourseFilter" aria-label="Soort gerecht">
             <option value="all">Alle gerechten</option>
           </select>
-          <button type="button" id="rpeFilterFast" class="rpt-chip" aria-pressed="false">⚡ Max. 30 min</button>
-          <button type="button" id="rpeFilterLight" class="rpt-chip" aria-pressed="false">🥗 Max. 500 kcal</button>
+          <!-- Vul zelf een maximum in; leeg = geen filter. Recepten zonder tijd/kcal vallen bij een ingevuld maximum af. -->
+          <label class="rpt-chip rpt-maxfilter" for="rpeMaxMinutes" id="rpeFilterFast">⚡ Max. <input type="number" id="rpeMaxMinutes" min="1" max="2880" step="1" inputmode="numeric" placeholder="30" aria-label="Maximale bereidingsduur in minuten"> min</label>
+          <label class="rpt-chip rpt-maxfilter" for="rpeMaxKcal" id="rpeFilterLight">🥗 Max. <input type="number" id="rpeMaxKcal" min="1" max="5000" step="1" inputmode="numeric" placeholder="500" aria-label="Maximaal aantal kcal per persoon"> kcal</label>
         </div>
 
         <!-- Aantal personen: standaardwaarde voor elk recept dat je opent. Leeg = zoals in het
              recept zelf staat. De stepper in de popup kan er per recept van afwijken. -->
         <div class="rpt-servings-row">
           <label for="rpeServingsDefault">🍽️ Aantal personen (standaard)</label>
-          <input type="number" id="rpeServingsDefault" min="1" max="20" step="1" placeholder="recept">
-          <span class="rpe-hint">leeg = zoals in het recept</span>
+          <input type="number" id="rpeServingsDefault" min="1" max="20" step="1" value="4">
         </div>
       </div>
 
@@ -174,7 +174,7 @@
       <form id="rpeForm" class="rpe-form" novalidate autocomplete="off">
         <div class="rpe-field">
           <label class="rpe-label" for="rpeFName">Naam <span class="rpe-req" aria-hidden="true">*</span></label>
-          <input type="text" id="rpeFName" maxlength="120" required placeholder="bv. Pasta pesto met kip">
+          <input type="text" id="rpeFName" maxlength="120" required placeholder="Sushi">
         </div>
 
         <div class="rpe-field">
@@ -186,8 +186,8 @@
           <span class="rpe-label" id="rpeFCategoriesLabel">Categorieën</span>
           <div id="rpeFCategories" class="rpe-chips" role="group" aria-labelledby="rpeFCategoriesLabel"></div>
           <div class="rpe-inline">
-            <input type="text" id="rpeFCategoryNew" maxlength="30" placeholder="Eigen categorie, bv. Zondagmiddag" aria-label="Eigen categorie toevoegen">
-            <button type="button" id="rpeFCategoryAdd" class="btn btn-outline btn-sm">➕ Toevoegen</button>
+            <input type="text" id="rpeFCategoryNew" maxlength="30" placeholder="Eigen categorie" aria-label="Eigen categorie toevoegen">
+            <button type="button" id="rpeFCategoryAdd" class="btn btn-outline rpe-inline-btn">Toevoegen</button>
           </div>
         </div>
 
@@ -198,11 +198,11 @@
           </div>
           <div class="rpe-field">
             <label class="rpe-label" for="rpeFMinutes">Bereidingsduur (min)</label>
-            <input type="number" id="rpeFMinutes" min="0" max="2880" step="1" inputmode="numeric" placeholder="bv. 30">
+            <input type="number" id="rpeFMinutes" min="0" max="2880" step="1" inputmode="numeric" placeholder="0">
           </div>
           <div class="rpe-field">
             <label class="rpe-label" for="rpeFKcal">kcal (per persoon)</label>
-            <input type="number" id="rpeFKcal" min="0" max="5000" step="1" inputmode="numeric" placeholder="bv. 550">
+            <input type="number" id="rpeFKcal" min="0" max="5000" step="1" inputmode="numeric" placeholder="0">
           </div>
           <div class="rpe-field">
             <label class="rpe-label" for="rpeFServings">Aantal personen</label>
@@ -210,30 +210,21 @@
           </div>
         </div>
 
-        <div class="rpe-grid rpe-grid-2">
-          <div class="rpe-field">
-            <span class="rpe-label" id="rpeFRatingLabel">Rating</span>
-            <div id="rpeFRating" class="rpe-stars" role="radiogroup" aria-labelledby="rpeFRatingLabel"></div>
-            <span id="rpeFRatingText" class="rpe-hint">Nog geen rating</span>
-          </div>
-          <div class="rpe-field">
-            <span class="rpe-label">Favoriet</span>
-            <button type="button" id="rpeFFavorite" class="rpe-fav-toggle" aria-pressed="false"></button>
-          </div>
+        <div class="rpe-field">
+          <span class="rpe-label" id="rpeFRatingLabel">Rating</span>
+          <div id="rpeFRating" class="rpe-stars" role="radiogroup" aria-labelledby="rpeFRatingLabel"></div>
         </div>
 
         <div class="rpe-field">
           <span class="rpe-label" id="rpeFIngredientsLabel">Ingrediënten</span>
-          <p class="rpe-hint">Vul een hoeveelheid in (bv. 200, 1,5 of 1/2) om het recept te kunnen schalen naar een ander aantal personen. Zonder hoeveelheid (bv. “snufje zout”) blijft de regel altijd gelijk.</p>
           <div id="rpeFIngredients" class="rpe-rows" aria-labelledby="rpeFIngredientsLabel"></div>
-          <div><button type="button" id="rpeFIngredientAdd" class="btn btn-outline btn-sm">➕ Ingrediënt toevoegen</button></div>
           <datalist id="rpeUnits"></datalist>
         </div>
 
         <div class="rpe-field">
           <span class="rpe-label" id="rpeFStepsLabel">Bereidingswijze</span>
           <div id="rpeFSteps" class="rpe-rows" aria-labelledby="rpeFStepsLabel"></div>
-          <div><button type="button" id="rpeFStepAdd" class="btn btn-outline btn-sm">➕ Stap toevoegen</button></div>
+          <div class="rpe-step-add"><button type="button" id="rpeFStepAdd" class="btn btn-outline rpe-inline-btn">Stap toevoegen</button></div>
         </div>
 
         <div class="rpe-field">

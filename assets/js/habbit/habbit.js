@@ -115,7 +115,7 @@ function render() {
   if (!data) { app.innerHTML = message ? `<div class="hb-center">${status}</div>` : ''; return; } // laden / foutmelding: midden op de pagina
   const h = habit();
   if (!h) {
-    app.innerHTML = `<div class="hb-top"><h1 class="hb-home"><a href="#" data-a="home">Habits</a></h1>${years()}${btn('sort', 'Habits beheren', sorting ? 'Opslaan' : '⋯', sorting ? 'class="btn btn-primary hb-pill"' : '')}</div>${status}
+    app.innerHTML = `<div class="hb-top${sorting ? ' is-sorting' : ''}"><h1 class="hb-home"><a href="#" data-a="home">Habits</a></h1>${years()}${btn('sort', 'Habits beheren', sorting ? 'Opslaan' : '⋯', sorting ? 'class="btn btn-primary hb-pill"' : '')}</div>${status}
       <div class="hb-dash">${data.habits.map((x, i) => `<article class="hb-card hb-tile" data-a="open" data-id="${x.id}" tabindex="0">
         <h2 ${sorting ? `data-a="rename" data-id="${x.id}" title="Naam wijzigen"` : ''}>${esc(x.name)}</h2>
         ${sorting ? `<div class="hb-row">${btn('up', 'Eerder zetten', '↑', `data-id="${x.id}" ${i ? '' : 'disabled'}`)}${btn('down', 'Later zetten', '↓', `data-id="${x.id}" ${i < data.habits.length - 1 ? '' : 'disabled'}`)}${btn('rename', 'Naam wijzigen', '✏️', `data-id="${x.id}"`)}${btn('remove', 'Verwijderen', 'Verwijderen', `class="btn btn-primary btn-sm hb-del" data-id="${x.id}"`)}</div>`
@@ -134,14 +134,18 @@ function render() {
         <span class="hb-group">${btn('undo', 'Ongedaan maken', UNDO, `class="hb-nav" ${history[h.id]?.length ? '' : 'disabled'}`)}${btn('redo', 'Opnieuw uitvoeren', REDO, `class="hb-nav" ${future[h.id]?.length ? '' : 'disabled'}`)}</span>
         ${btn('today', 'Naar vandaag', '📍 <span class="lbl">Vandaag</span>', 'class="hb-nav"')}</div></div>
       <div class="hb-days">${mode === 'month' ? months(h) : yearGrid(h, true)}</div>
-      <div class="hb-legcol"><div class="hb-legsticky"><div class="hb-legend big">${h.colors.map((c) => `<button class="item" data-a="color" data-id="${c.id}" title="${esc(c.name)}"><span class="nm"><span class="t">${esc(c.name)}</span></span><span class="sw" style="background:${c.hex}"></span></button>`).join('')}</div>${btn('color', 'Habit toevoegen', '<span class="flip">🎨</span> Habit toevoegen', 'class="hb-nav hb-addpill"')}</div></div>
-    </div>${btn('color', 'Habit toevoegen', '<span class="flip">🎨</span> Habit toevoegen', 'class="hb-nav hb-addpill m"')}</div>`;
+      <div class="hb-legcol"><div class="hb-legsticky"><div class="hb-legend big">${h.colors.map((c) => `<button class="item" data-a="color" data-id="${c.id}" title="${esc(c.name)}"><span class="nm"><span class="t">${esc(c.name)}</span></span><span class="sw" style="background:${c.hex}"></span></button>`).join('')}</div>${btn('color', 'Habit toevoegen', '<span class="flip">🎨</span> Habit toevoegen<span class="pl-plus" aria-hidden="true">+</span>', 'class="hb-nav hb-addpill"')}</div></div>
+    </div></div>`;
   requestAnimationFrame(stick);
 }
 
 // desktop: the left buttons and the legend use native sticky (smooth). Only the offset is
 // computed: their middle sits at the middle of the screen, but never above their start position
 function stick() {
+  // phone layout: the CSS needs the real height of the sticky site header and of the sticky button bar
+  const nav = $('.navbar'), rail = $('.hb-rail', app);
+  app.style.setProperty('--hdr', `${nav ? nav.offsetHeight : 77}px`);
+  if (rail) app.style.setProperty('--rail', `${rail.offsetHeight}px`);
   const desktop = matchMedia('(min-width:900px)').matches;
   app.querySelectorAll('.hb-sticky, .hb-legsticky').forEach((el) => {
     if (!desktop) { el.style.top = ''; return; }

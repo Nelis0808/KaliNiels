@@ -220,6 +220,14 @@
         (see overflow-y above) for anything taller than that. */
     max-height: calc(100vh - 72px);
   }
+  /* Safari (iPhone): 100vh telt het gebied achter de adres- en knoppenbalk mee, waardoor de onderste items van het menu
+     (bv. onder "Meer") achter de balk verdwenen. 100dvh is alleen het echt zichtbare deel; en onderaan is er extra ruimte
+     (ook voor de veilige zone van de iPhone), zodat het laatste item altijd helemaal bereikbaar is. Geldt alleen in het
+     hamburgermenu; de computerweergave verandert niet. */
+  @supports (height: 100dvh) {
+    .nav-links.show { max-height: calc(100dvh - 72px); }
+  }
+  .nav-links.show { padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px)); }
 
   /* Full-width rows with dividers instead of the desktop inline layout */
   .nav-links a {

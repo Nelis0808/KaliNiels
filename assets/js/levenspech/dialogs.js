@@ -178,7 +178,7 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
     if (kind === 'career') {
       vis = visualHtml('career', it, { className: 'lp-opt-img', gender: ctx.gender });
       body = `<h3>${escapeHtml(it.name)}</h3><p>${escapeHtml(it.description || '')}</p>
-        <p class="lp-opt-price">💶 ${eur(it.salary)} per uitbetaling${it.bonus ? ` · bonus ${eur(it.bonus)}` : ''}</p>${it.studyCost ? `<p class="lp-opt-sub">🎓 Opleiding: ${eur(it.studyCost)}</p>` : ''}
+        <p class="lp-opt-price">💶 ${eur(it.salary)} per uitbetaling${it.bonus ? ` · bonus ${eur(it.bonus)}` : ''}</p>${it.studyCost ? `<p class="lp-opt-sub">🎓 Studiekosten ${eur(it.studyCost)}</p>` : ''}
         ${(it.perks || []).length ? `<ul class="lp-perks">${perkList(it.perks)}</ul>` : ''}`;
     } else if (kind === 'partner') {
       vis = characterSvg(it, { size: 88, shirt: ctx.shirt, title: it.name });
@@ -294,7 +294,24 @@ export function createDialogs({ modalEl, bodyEl, toastEl, categories, getEnv }) 
       if (multi) { if (selectedMany.length) close(selectedMany.map((o) => String(o.id))); return; }
       if (selected) close(String(selected.id));
     });
-    if (kind === 'fork') bar.remove();
+    if (kind === 'fork') {
+      // Routekeuze: met "Bord bekijken" vervaagt de popup tijdelijk, zodat je het bord (zoomen, verschuiven, de wegen bekijken) kunt zien
+      // voordat je kiest. Een knop onderin het scherm brengt de keuze weer terug (de popup vervaagt dan weer in).
+      bar.innerHTML = '<button type="button" class="btn btn-outline lp-peek-btn">👁️ Bord bekijken</button>';
+      const dock = document.createElement('div');
+      dock.className = 'lp-peek-dock hidden';
+      dock.innerHTML = '<button type="button" class="btn btn-primary">↩️ Terug naar de keuze</button>';
+      document.body.appendChild(dock);
+      const setPeek = (on) => {
+        modalEl.classList.toggle('lp-modal-peek', on);
+        document.body.classList.toggle('lp-peeking', on);
+        dock.classList.toggle('hidden', !on);
+        if (!on) bar.querySelector('button')?.focus({ preventScroll: true });
+      };
+      bar.querySelector('button').addEventListener('click', () => setPeek(true));
+      dock.querySelector('button').addEventListener('click', () => setPeek(false));
+      promise.finally(() => { dock.remove(); modalEl.classList.remove('lp-modal-peek'); document.body.classList.remove('lp-peeking'); });
+    }
     if (options.every((o) => o.disabled) && !allowSkip) {
       // niets mogelijk en niet over te slaan: sluit zonder keuze, zodat het spel nooit blijft hangen
       await sleep(0);

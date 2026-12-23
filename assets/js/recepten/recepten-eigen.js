@@ -53,8 +53,7 @@ const MAX_ORIGINAL_UPLOAD_BYTES = 15 * 1024 * 1024;
 const RESIZE_MAX_DIMENSION = 640;
 const MIN_SERVINGS = 1;
 const MAX_SERVINGS = 20;
-const FAST_MAX_MINUTES = 30;
-const LIGHT_MAX_KCAL = 500;
+const DEFAULT_SERVINGS = 4; // standaard aantal personen
 const MAX_RECIPES = 500;
 
 // Soorten gerecht ("hoofdgerecht of elders"). Eerste = standaard in het formulier.
@@ -208,8 +207,10 @@ export function initEigenRecepten() {
   const searchEl = qs('#rpeSearch', root);
   const sortEl = qs('#rpeSort', root);
   const courseFilterEl = qs('#rpeCourseFilter', root);
-  const fastBtn = qs('#rpeFilterFast', root);
-  const lightBtn = qs('#rpeFilterLight', root);
+  const fastChip = qs('#rpeFilterFast', root);
+  const lightChip = qs('#rpeFilterLight', root);
+  const maxMinutesEl = qs('#rpeMaxMinutes', root);
+  const maxKcalEl = qs('#rpeMaxKcal', root);
   const servingsDefaultEl = qs('#rpeServingsDefault', root);
   const statusEl = qs('#rpeStatus', root);
   const resultsEl = qs('#rpeResults', root);
@@ -248,10 +249,7 @@ export function initEigenRecepten() {
     kcal: document.getElementById('rpeFKcal'),
     servings: document.getElementById('rpeFServings'),
     rating: document.getElementById('rpeFRating'),
-    ratingText: document.getElementById('rpeFRatingText'),
-    favorite: document.getElementById('rpeFFavorite'),
     ingredients: document.getElementById('rpeFIngredients'),
-    ingredientAdd: document.getElementById('rpeFIngredientAdd'),
     units: document.getElementById('rpeUnits'),
     steps: document.getElementById('rpeFSteps'),
     stepAdd: document.getElementById('rpeFStepAdd'),
@@ -269,8 +267,8 @@ export function initEigenRecepten() {
   let savePending = false;
   let loadedOnce = false;
 
-  const view = { tab: 'all', query: '', sort: 'newest', course: 'all', fast: false, light: false };
-  let defaultServings = loadDefaultServings(); // getal of null (= zoals in het recept)
+  const view = { tab: 'all', query: '', sort: 'newest', course: 'all', maxMinutes: null, maxKcal: null }; // maxMinutes/maxKcal: door jou ingevuld, null = geen filter
+  let defaultServings = loadDefaultServings(); // aantal personen waarmee elk recept opent (standaard 4)
 
   let detailId = null;
   let lastFocus = null;
@@ -285,15 +283,14 @@ export function initEigenRecepten() {
   function loadDefaultServings() {
     try {
       const stored = parseInt(localStorage.getItem(SERVINGS_STORAGE_KEY), 10);
-      return Number.isFinite(stored) ? clampServings(stored) : null;
+      return Number.isFinite(stored) ? clampServings(stored) : DEFAULT_SERVINGS;
     } catch {
-      return null;
+      return DEFAULT_SERVINGS;
     }
   }
   function saveDefaultServings(value) {
     try {
-      if (value === null) localStorage.removeItem(SERVINGS_STORAGE_KEY);
-      else localStorage.setItem(SERVINGS_STORAGE_KEY, String(value));
+      localStorage.setItem(SERVINGS_STORAGE_KEY, String(value));
     } catch { /* geen opslag: dan geldt de keuze alleen tot je de pagina verlaat */ }
   }
 
@@ -420,8 +417,8 @@ export function initEigenRecepten() {
       if (view.tab === 'favorites' && !recipe.favorite) return false;
       if (view.tab.startsWith('cat:') && !recipe.categories.some((c) => `cat:${c.toLowerCase()}` === view.tab)) return false;
       if (view.course !== 'all' && recipe.course !== view.course) return false;
-      if (view.fast && !(recipe.minutes !== null && recipe.minutes <= FAST_MAX_MINUTES)) return false;
-      if (view.light && !(recipe.kcal !== null && recipe.kcal <= LIGHT_MAX_KCAL)) return false;
+      if (view.maxMinutes !== null && !(recipe.minutes !== null && recipe.minutes <= view.maxMinutes)) return false;
+      if (view.maxKcal !== null && !(recipe.kcal !== null && recipe.kcal <= view.maxKcal)) return false;
       return matchesQuery(recipe);
     });
 
@@ -477,8 +474,6 @@ export function initEigenRecepten() {
     renderTabs();
     sortEl.value = view.sort;
     courseFilterEl.value = view.course;
-    fastBtn.setAttribute('aria-pressed', String(view.fast));
-    lightBtn.setAttribute('aria-pressed', String(view.light));
 
     const total = data.recipes.length;
     if (total === 0) {
@@ -490,7 +485,7 @@ export function initEigenRecepten() {
     const list = visibleRecipes();
     if (list.length === 0) {
       resultsEl.innerHTML = '';
-      setStatus(view.tab === 'favorites' && !view.query && !view.fast && !view.light && view.course === 'all'
+      setStatus(view.tab === 'favorites' && !view.query && view.maxMinutes === null && view.maxKcal === null && view.course === 'all'
         ? 'Nog geen favorieten — klik op het hartje bij een recept.'
         : 'Geen recepten gevonden. Pas je zoekterm of filters aan.');
       return;
@@ -665,7 +660,8 @@ export function initEigenRecepten() {
   function renderFormCategories() {
     const labels = [...presetCategories.map((c) => c.label)];
     form.categories.forEach((label) => { if (!labels.some((l) => l.toLowerCase() === label.toLowerCase())) labels.push(label); });
-    formEl.categories.innerHTML = labels.map((label) => {
+    const favChip = `<button type="button" class="rpt-chip rpe-chip rpe-chip-fav" data-favorite="1" aria-pressed="${form.favorite}">❤️ Favoriet</button>`;
+    formEl.categories.innerHTML = favChip + labels.map((label) => {
       const on = form.categories.some((c) => c.toLowerCase() === label.toLowerCase());
       const emoji = emojiForCategory(label);
       return `<button type="button" class="rpt-chip rpe-chip" data-category="${escapeHtml(label)}" aria-pressed="${on}">${emoji ? `${escapeHtml(emoji)} ` : ''}${escapeHtml(label)}</button>`;
@@ -682,12 +678,6 @@ export function initEigenRecepten() {
   function renderFormRating() {
     const stars = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="rpe-star${n <= form.rating ? ' is-on' : ''}" role="radio" data-rating="${n}" aria-checked="${n === form.rating}" aria-label="${n} ${n === 1 ? 'ster' : 'sterren'}">${n <= form.rating ? '★' : '☆'}</button>`);
     formEl.rating.innerHTML = stars.join('');
-    formEl.ratingText.textContent = form.rating ? `${form.rating} van 5 sterren — klik nogmaals op dezelfde ster om te wissen` : 'Nog geen rating';
-  }
-
-  function renderFormFavorite() {
-    formEl.favorite.setAttribute('aria-pressed', String(form.favorite));
-    formEl.favorite.innerHTML = `${heartHtml(form.favorite)}<span>${form.favorite ? 'Favoriet' : 'Niet favoriet'}</span>`;
   }
 
   // Rijen met ingrediënten of stappen. Waarden leven in `form.*` en worden bij elke toetsaanslag
@@ -702,15 +692,24 @@ export function initEigenRecepten() {
       </div>`;
   }
 
+  // Per ingrediënt twee regels: bovenaan de naam met omhoog / omlaag / verwijderen; daaronder op één regel (drie even grote
+  // vakken) hoeveelheid, eenheid en bij de laatste regel de knop "Toevoegen" voor een volgend ingrediënt.
   function renderFormIngredients(focusIndex = null) {
+    const last = form.ingredients.length - 1;
+    const addBtn = '<button type="button" class="btn btn-outline rpe-inline-btn" data-act="add">Toevoegen</button>';
     formEl.ingredients.innerHTML = form.ingredients.map((ing, i) => `
       <div class="rpe-row rpe-ing-row" data-i="${i}">
-        <input type="text" class="rpe-q" data-prop="quantity" inputmode="decimal" maxlength="10" placeholder="Hoeveelheid" aria-label="Ingrediënt ${i + 1}: hoeveelheid" value="${escapeHtml(ing.quantity)}">
-        <input type="text" class="rpe-u" data-prop="unit" list="rpeUnits" maxlength="20" placeholder="Eenheid" aria-label="Ingrediënt ${i + 1}: eenheid" value="${escapeHtml(ing.unit)}">
-        <input type="text" class="rpe-n" data-prop="name" maxlength="120" placeholder="Ingrediënt" aria-label="Ingrediënt ${i + 1}: naam" value="${escapeHtml(ing.name)}">
-        ${rowButtons('Ingrediënt', i, form.ingredients.length)}
-      </div>`).join('') || '<p class="rpe-hint">Nog geen ingrediënten.</p>';
-    if (focusIndex !== null) formEl.ingredients.querySelector(`.rpe-row[data-i="${focusIndex}"] .rpe-q`)?.focus();
+        <div class="rpe-ing-top">
+          <input type="text" class="rpe-n" data-prop="name" maxlength="120" placeholder="Ingrediënt" aria-label="Ingrediënt ${i + 1}: naam" value="${escapeHtml(ing.name)}">
+          ${rowButtons('Ingrediënt', i, form.ingredients.length)}
+        </div>
+        <div class="rpe-ing-bottom">
+          <input type="text" class="rpe-q" data-prop="quantity" inputmode="decimal" maxlength="10" placeholder="Hoeveelheid" aria-label="Ingrediënt ${i + 1}: hoeveelheid" value="${escapeHtml(ing.quantity)}">
+          <input type="text" class="rpe-u" data-prop="unit" list="rpeUnits" maxlength="20" placeholder="Eenheid" aria-label="Ingrediënt ${i + 1}: eenheid" value="${escapeHtml(ing.unit)}">
+          ${i === last ? addBtn : '<span aria-hidden="true"></span>'}
+        </div>
+      </div>`).join('') || `<div class="rpe-row rpe-ing-row"><div class="rpe-ing-bottom">${addBtn}</div></div>`;
+    if (focusIndex !== null) formEl.ingredients.querySelector(`.rpe-row[data-i="${focusIndex}"] .rpe-n`)?.focus();
   }
 
   function renderFormSteps(focusIndex = null) {
@@ -765,7 +764,6 @@ export function initEigenRecepten() {
 
     renderFormCategories();
     renderFormRating();
-    renderFormFavorite();
     renderFormIngredients();
     renderFormSteps();
     photoCtl.showExisting(form.imageKeep);
@@ -894,7 +892,7 @@ export function initEigenRecepten() {
   formEl.course.innerHTML = COURSES.map((c) => `<option value="${c.id}">${escapeHtml(c.emoji)} ${escapeHtml(c.label)}</option>`).join('');
   formEl.units.innerHTML = UNITS.map((unit) => `<option value="${escapeHtml(unit)}"></option>`).join('');
 
-  servingsDefaultEl.value = defaultServings ?? '';
+  servingsDefaultEl.value = defaultServings;
   preventNumberInputScroll(servingsDefaultEl);
   preventNumberInputScroll(detail.servings);
   preventNumberInputScroll(formEl.servings);
@@ -913,13 +911,17 @@ export function initEigenRecepten() {
   searchEl.addEventListener('input', debounce(() => { view.query = searchEl.value.trim(); render(); }, 200));
   sortEl.addEventListener('change', () => { view.sort = sortEl.value; render(); });
   courseFilterEl.addEventListener('change', () => { view.course = courseFilterEl.value; render(); });
-  fastBtn.addEventListener('click', () => { view.fast = !view.fast; render(); });
-  lightBtn.addEventListener('click', () => { view.light = !view.light; render(); });
+  // Max. minuten / kcal: je typt zelf het maximum; leeg of 0 = geen filter
+  const maxOf = (input) => { const n = parseInt(input.value, 10); return Number.isFinite(n) && n > 0 ? n : null; };
+  maxMinutesEl.addEventListener('input', () => { view.maxMinutes = maxOf(maxMinutesEl); fastChip.classList.toggle('is-active', view.maxMinutes !== null); render(); });
+  maxKcalEl.addEventListener('input', () => { view.maxKcal = maxOf(maxKcalEl); lightChip.classList.toggle('is-active', view.maxKcal !== null); render(); });
+  preventNumberInputScroll(maxMinutesEl);
+  preventNumberInputScroll(maxKcalEl);
 
   servingsDefaultEl.addEventListener('change', () => {
     const typed = parseInt(servingsDefaultEl.value, 10);
-    defaultServings = Number.isFinite(typed) ? clampServings(typed) : null;
-    servingsDefaultEl.value = defaultServings ?? '';
+    defaultServings = Number.isFinite(typed) ? clampServings(typed) : DEFAULT_SERVINGS;
+    servingsDefaultEl.value = defaultServings;
     saveDefaultServings(defaultServings);
   });
 
@@ -1009,6 +1011,7 @@ export function initEigenRecepten() {
   formEl.overlay.addEventListener('mousedown', (event) => { if (event.target === formEl.overlay) closeForm(); });
 
   formEl.categories.addEventListener('click', (event) => {
+    if (event.target.closest('[data-favorite]')) { form.favorite = !form.favorite; renderFormCategories(); return; }
     const chip = event.target.closest('[data-category]');
     if (chip) toggleFormCategory(chip.dataset.category);
   });
@@ -1033,35 +1036,35 @@ export function initEigenRecepten() {
     renderFormRating();
     formEl.rating.querySelector(`[data-rating="${n}"]`)?.focus();
   });
-  formEl.favorite.addEventListener('click', () => { form.favorite = !form.favorite; renderFormFavorite(); });
 
   // Ingrediënten
-  formEl.ingredientAdd.addEventListener('click', () => {
-    form.ingredients.push({ quantity: '', unit: '', name: '' });
-    renderFormIngredients(form.ingredients.length - 1);
-  });
   formEl.ingredients.addEventListener('input', (event) => {
     const row = event.target.closest('.rpe-row');
     const prop = event.target.dataset.prop;
     if (row && prop) form.ingredients[Number(row.dataset.i)][prop] = event.target.value;
   });
   formEl.ingredients.addEventListener('keydown', (event) => {
-    // Enter in het laatste veld van de laatste rij = nieuwe rij (niet het hele formulier versturen)
+    // Enter loopt door de velden (naam → hoeveelheid → eenheid → volgende regel); na de eenheid van de laatste regel komt een nieuwe regel.
     if (event.key !== 'Enter' || !event.target.matches('.rpe-row input')) return;
     event.preventDefault();
     const index = Number(event.target.closest('.rpe-row').dataset.i);
-    if (event.target.dataset.prop === 'name' && index === form.ingredients.length - 1) {
+    const prop = event.target.dataset.prop;
+    const row = event.target.closest('.rpe-row');
+    if (prop === 'name') row.querySelector('.rpe-q')?.focus();
+    else if (prop === 'quantity') row.querySelector('.rpe-u')?.focus();
+    else if (index === form.ingredients.length - 1) {
       form.ingredients.push({ quantity: '', unit: '', name: '' });
       renderFormIngredients(form.ingredients.length - 1);
-    } else {
-      const next = event.target.nextElementSibling;
-      if (next && next.matches('input')) next.focus();
-      else formEl.ingredients.querySelector(`.rpe-row[data-i="${index + 1}"] .rpe-q`)?.focus();
-    }
+    } else formEl.ingredients.querySelector(`.rpe-row[data-i="${index + 1}"] .rpe-n`)?.focus();
   });
   formEl.ingredients.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-act]');
     if (!btn) return;
+    if (btn.dataset.act === 'add') {
+      form.ingredients.push({ quantity: '', unit: '', name: '' });
+      renderFormIngredients(form.ingredients.length - 1);
+      return;
+    }
     const i = Number(btn.closest('.rpe-row').dataset.i);
     if (btn.dataset.act === 'remove') form.ingredients.splice(i, 1);
     else moveItem(form.ingredients, i, i + (btn.dataset.act === 'up' ? -1 : 1));

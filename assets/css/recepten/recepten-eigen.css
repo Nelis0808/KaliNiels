@@ -145,6 +145,7 @@
 .rpe-chips {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-2);
 }
 
@@ -160,8 +161,81 @@
   align-items: center;
 }
 
-.rpe-inline input {
-  flex: 1 1 auto;
+.rpe-inline > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.rpe-inline .rpe-inline-btn {
+  width: 100%;
+}
+
+/* Soort gerecht en Bereidingsduur (en de rest van dat blok): zelfde formaat vak, ook het pijltje van de keuzelijst */
+.rpe-grid .rpe-field {
+  justify-content: flex-end;
+}
+
+.rpe-grid select,
+.rpe-grid input {
+  height: 46px;
+  min-height: 46px;
+}
+
+.rpe-form select,
+.rpt-sort-row select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237a7a8c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 18px center; /* pijltje iets naar links: netjes binnen het vak */
+  padding-right: 2.6rem;
+}
+
+/* Max. minuten / max. kcal: een pil met een invulveld */
+.rpt-maxfilter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: text;
+}
+
+.rpt-maxfilter input {
+  width: 4.2em;
+  padding: 2px 6px;
+  text-align: center;
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.rpt-maxfilter input::-webkit-outer-spin-button,
+.rpt-maxfilter input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.rpt-maxfilter.is-active {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-white);
+}
+
+/* Sorteer-keuzelijst en soort-gerecht-keuzelijst: even groot */
+#eigenReceptenApp .rpt-sort-row select {
+  flex: 0 0 14.5rem;
+  width: 14.5rem;
+  max-width: 100%;
+  height: 40px;
+  box-sizing: border-box;
+}
+
+.rpe-chip-fav[aria-pressed='true'] {
+  border-color: #E0243E;
+  background: #E0243E;
 }
 
 /* Rating: sterren */
@@ -236,7 +310,42 @@
 }
 
 .rpe-ing-row {
-  grid-template-columns: 96px 100px minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Boven: naam + omhoog/omlaag/verwijderen. Eronder op één regel drie even grote vakken: hoeveelheid, eenheid, toevoegen */
+.rpe-ing-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.rpe-ing-bottom {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  align-items: stretch;
+}
+
+.rpe-ing-bottom .rpe-inline-btn {
+  width: 100%;
+}
+
+/* Knoppen die even hoog zijn als de invulvakken ("Toevoegen", "Stap toevoegen") */
+.rpe-inline-btn {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: 1rem;
+  box-sizing: border-box;
+}
+
+/* "Stap toevoegen" begint op dezelfde plek als het invulvak van de stap (rechts van het nummer) */
+.rpe-step-add {
+  padding-left: calc(2.2em + var(--space-2));
 }
 
 .rpe-step-row {
@@ -244,7 +353,8 @@
 }
 
 .rpe-step-nr {
-  min-width: 1.6em;
+  width: 2.2em;
+  min-width: 2.2em;
   padding-top: var(--space-3);
   font-weight: 700;
   color: var(--color-text-muted);
@@ -405,25 +515,6 @@
   .rpe-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  /* Ingrediënt: hoeveelheid + eenheid op één regel, naam eronder over de volle breedte */
-  .rpe-ing-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  }
-  .rpe-ing-row .rpe-n {
-    grid-column: 1 / 3;
-    grid-row: 2;
-  }
-  .rpe-ing-row .rpe-row-buttons {
-    grid-column: 3;
-    grid-row: 1 / span 2;
-    flex-direction: column;
-    align-self: stretch;
-  }
-  .rpe-ing-row .rpe-row-buttons .rpe-icon {
-    height: 100%;
-    min-height: 32px;
-  }
 }
 
 @media (max-width: 480px) {
@@ -444,3 +535,5 @@
     transition: none;
   }
 }
+
+.rpe-form select { padding-block: 0; line-height: 1.2; }
