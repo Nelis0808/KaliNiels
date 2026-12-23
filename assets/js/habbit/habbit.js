@@ -156,7 +156,15 @@ function stick() {
   if (rail) app.style.setProperty('--rail', `${rail.offsetHeight}px`);
   const desktop = matchMedia('(min-width:900px)').matches;
   app.querySelectorAll('.hb-sticky, .hb-legsticky').forEach((el) => {
-    if (!desktop) { el.style.top = ''; return; }
+    if (!desktop) {
+      // phone: the colour column floats in the middle of the free screen area (below header + button bar), not against the button bar
+      if (el.classList.contains('hb-legsticky')) {
+        const area = (nav ? nav.offsetHeight : 77) + (rail ? rail.offsetHeight : 60) + 6;
+        const free = innerHeight - 80 - area; // bottom 80px stays free for the round scroll-to-top button
+        el.style.top = `${Math.max(area, area + (free - el.offsetHeight) / 2)}px`;
+      } else el.style.top = '';
+      return;
+    }
     const par = el.parentElement;
     const natural = par.getBoundingClientRect().top + scrollY + parseFloat(getComputedStyle(par).paddingTop);
     el.style.top = `${Math.max(100, Math.min(innerHeight / 2 - el.offsetHeight / 2, natural))}px`;
