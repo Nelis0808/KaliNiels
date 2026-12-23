@@ -45,8 +45,7 @@
 .hb-dlg .pick{justify-content:center;text-align:center}
 .hb-row.mid{justify-content:center}
 .hb-row.rev{flex-direction:row-reverse}
-.hb-dlg .preset[aria-pressed=true],
-
+.hb-dlg .preset[aria-pressed=true]{outline:3px solid var(--color-text);outline-offset:3px}
 .sw{display:block}
 .hb h1,.hb-tile h2{text-align:center}
 .hb h1 button{display:block;width:100%;font:inherit;color:inherit}
@@ -174,5 +173,12 @@ html{scrollbar-gutter:stable}
  /* round + button instead of the pill at the bottom */
  #hbApp .hb-legsticky .hb-addpill{display:flex;flex:none;width:3rem;height:3rem;min-width:3rem;min-height:3rem;padding:0;border-radius:50%;font-size:0;line-height:0;box-shadow:var(--shadow-sm)}
  #hbApp .hb-addpill .flip{display:none}
- #hbApp .hb-addpill .pl-plus{display:block;font-size:2rem;line-height:1;font-weight:600;margin-top:-.1rem}
+ #hbApp .hb-legsticky .hb-addpill{align-items:center;justify-content:center}
+ #hbApp .hb-addpill .pl-plus{display:block;position:relative;flex:none;width:1.3rem;height:1.3rem;font-size:0;line-height:0;overflow:hidden}
+ #hbApp .hb-addpill .pl-plus::before,#hbApp .hb-addpill .pl-plus::after{content:'';position:absolute;left:50%;top:50%;background:currentColor;border-radius:2px;transform:translate(-50%,-50%)}
+ #hbApp .hb-addpill .pl-plus::before{width:100%;height:3px}
+ #hbApp .hb-addpill .pl-plus::after{width:3px;height:100%}
+ /* colour dialog: checkbox texts a bit higher, level with the box */
+ .hb-dlg label:has(>input[type=checkbox]){display:flex;align-items:center;gap:.5rem;line-height:1.2;padding-bottom:3px}
+ .hb-dlg label>input[type=checkbox]{flex:none;margin:0;position:relative;top:-1px}
 }

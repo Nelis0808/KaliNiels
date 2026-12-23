@@ -109,7 +109,15 @@ function months(h) {
 const btn = (a, label, icon, extra = '') => `<button type="button" data-a="${a}" aria-label="${label}" title="${label}" ${extra}>${icon}</button>`;
 const years = () => `<span class="hb-years">${btn('prevY', 'Vorig jaar', '‹', year <= MIN_YEAR ? 'disabled' : '')}<b>${year}</b>${btn('nextY', 'Volgend jaar', '›')}</span>`;
 
+// phone: a re-render (filling in a day, Today, undo...) must never throw you back to the top of the page
+const phone = () => matchMedia('(max-width:899px)').matches;
 function render() {
+  const y = scrollY, keep = phone();
+  drawApp();
+  if (keep && Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' });
+}
+
+function drawApp() {
   if (!getAuth()) return;
   const status = message ? `<p role="status">${message}</p>` : '';
   if (!data) { app.innerHTML = message ? `<div class="hb-center">${status}</div>` : ''; return; } // laden / foutmelding: midden op de pagina
@@ -168,7 +176,8 @@ function scrollToday() {
   requestAnimationFrame(() => (mode === 'month' ? $(`#m${new Date().getMonth()}`) : $('.hb-year .today', app))?.scrollIntoView({ block: 'center' }));
 }
 
-const show = (html) => { dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); };
+let dlgY = null; // phone: scroll position before a dialog opened, restored when it closes
+const show = (html) => { dlg.innerHTML = html; if (!dlg.open) { dlgY = phone() ? scrollY : null; dlg.showModal(); } };
 // "ok" comes first in the DOM so Enter confirms; CSS puts it on the right
 const actions = (ok = 'Gereed') => `<div class="hb-row rev"><button value="ok" class="btn btn-primary btn-lg">${ok}</button><button value="cancel" class="btn btn-outline btn-lg" formnovalidate>Annuleren</button></div>`;
 
@@ -314,7 +323,10 @@ export function initHabbit() {
   app = $('#hbApp');
   if (!app) return;
   dlg = $('#hbDlg');
-  dlg.addEventListener('close', () => { if (!dlg.open) dlg.onclick = dlg.oninput = null; });
+  dlg.addEventListener('close', () => {
+    if (!dlg.open) dlg.onclick = dlg.oninput = null;
+    if (dlgY !== null) { const y = dlgY; dlgY = null; scrollTo({ top: y, behavior: 'instant' }); requestAnimationFrame(() => scrollTo({ top: y, behavior: 'instant' })); }
+  });
   window.addEventListener('resize', () => { fitAdd(); stick(); });
   dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dlg.close(); } });
   app.addEventListener('click', click);
