@@ -160,8 +160,12 @@ function stick() {
       // phone: the colour column floats in the middle of the free screen area (below header + button bar), not against the button bar
       if (el.classList.contains('hb-legsticky')) {
         const area = (nav ? nav.offsetHeight : 77) + (rail ? rail.offsetHeight : 60) + 6;
-        const free = innerHeight - 80 - area; // bottom 80px stays free for the round scroll-to-top button
-        el.style.top = `${Math.max(area, area + (free - el.offsetHeight) / 2)}px`;
+        // Uses the SMALL viewport height (svh = browser bars shown), which never changes while the address/search bar
+        // slides away or back. So the column cannot jump. Bottom 80px stays free for the round scroll-to-top button.
+        // (older browsers without svh get the plain vh line first and ignore the second one)
+        const h = el.offsetHeight, mid = (unit) => `max(${area}px, calc(${area}px + (100${unit} - ${area + 80}px - ${h}px) / 2))`;
+        el.style.top = mid('vh');
+        el.style.top = mid('svh');
       } else el.style.top = '';
       return;
     }

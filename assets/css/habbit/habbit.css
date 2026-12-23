@@ -163,7 +163,7 @@ html{scrollbar-gutter:stable}
  .hb-year.big{grid-template-columns:1.3rem repeat(12,var(--c))}
  .hb-cols.year{--c:min(2.1rem,calc((100cqw - 1.3rem - 12*var(--g) - var(--p) - var(--lw))/12))}
  /* colour legend: slides along while scrolling; names never collide with the colour blocks */
- #hbApp .hb-cols .hb-legsticky{position:sticky;top:calc(var(--hdr,77px) + var(--rail,3.8rem) + .4rem);gap:.9rem;max-height:calc(100dvh - var(--hdr,77px) - var(--rail,3.8rem) - 5.5rem);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:2px}
+ #hbApp .hb-cols .hb-legsticky{position:sticky;top:calc(var(--hdr,77px) + var(--rail,3.8rem) + .4rem);gap:.9rem;max-height:calc(100vh - var(--hdr,77px) - var(--rail,3.8rem) - 5.5rem);max-height:calc(100svh - var(--hdr,77px) - var(--rail,3.8rem) - 5.5rem);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:2px}
  #hbApp .hb-cols .hb-legsticky::-webkit-scrollbar{display:none}
  #hbApp .hb-cols .hb-legend.big{row-gap:.75rem}
  #hbApp .hb-cols .hb-legend.big>.item{gap:3px}
