@@ -48,6 +48,7 @@ import { initDealtjes } from './lijstjes/dealtjes.js';
 import { initProducten } from './lijstjes/producten.js';
 import { initRecepten } from './recepten/recepten.js';
 import { initAhRecepten } from './recepten/ah-recepten.js';
+import { initCocktails } from './cocktails/cocktails.js';
 import { initEigenRecepten } from './recepten/recepten-eigen.js';
 import { initCollections } from './collections/collections.js';
 import { initReizen } from './reizen/reizen.js';
@@ -161,6 +162,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   safeInit('initProducten', initProducten);         // producten.html
   safeInit('initRecepten', initRecepten);           // recepten-website.html
   safeInit('initAhRecepten', initAhRecepten);        // ah-recepten.html
+  safeInit('initCocktails', initCocktails);          // cocktails.html
   safeInit('initEigenRecepten', initEigenRecepten);  // recepten-eigen.html
   safeInit('initCollections', initCollections);     // collections.html
   safeInit('initPageGate', initPageGate);           // reizen.html + reizen/land.html + collections.html — hides the whole page until logged in

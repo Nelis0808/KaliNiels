@@ -255,6 +255,229 @@ export function initDevPage() {
     timerStatus.textContent = '✅ Studie Timer gereset.';
   });
 
+  // ---- Cocktails: export-bestand van 24cocktails.com importeren -------------
+  // Zelfde aanpak als AH-recepten: tools/cocktails-browser-export.js draait eenmalig
+  // in je eigen browser op 24cocktails.com en levert cocktails-export.json; dat bestand
+  // gaat hier in kleine stappen naar de Cocktails-Worker:
+  //   1. de lijst (index) in blokken van 600  2. meta (zodat de pagina al werkt)
+  //   3. de recepten in 96 pakketten (zelfde verdeling als de Worker).
+  // Elke stap = precies één KV-schrijfactie; wat al binnen is wordt onthouden (hervatbaar).
+  const CT_INDEX_CHUNK = 600;
+  const CT_DETAIL_BUCKETS = 96;
+  const CT_MAX_PACK_BYTES = 650 * 1024;
+  const CT_IMPORT_DELAY_MS = 700;           // de Worker staat 120 aanvragen per minuut toe
+  const CT_PROGRESS_KEY = 'cocktailsImportDoneV1';
+  const ctShowBtn = document.getElementById('devCtShowBtn');
+  const ctStopBtn = document.getElementById('devCtStopBtn');
+  const ctProgress = document.getElementById('devCtProgress');
+  const ctStatus = document.getElementById('devCtStatus');
+  const ctLastSavedEl = document.getElementById('devCtLastSaved');
+  const ctBox = document.getElementById('devCtBox');
+  const ctCopyBtn = document.getElementById('devCtCopyBtn');
+  const ctCopyMsg = document.getElementById('devCtCopyMsg');
+  const ctScriptText = document.getElementById('devCtScriptText');
+  const ctImportFile = document.getElementById('devCtImportFile');
+  let ctRunning = false;
+  let ctStop = false;
+
+  const ctWorkerUrl = () => (siteConfig.cocktails?.workerUrl || '').replace(/\/$/, '');
+  const ctConfigured = () => Boolean(ctWorkerUrl()) && !ctWorkerUrl().includes('YOUR-SUBDOMAIN');
+
+  // KEEP IDENTICAL to detailBucket() / DETAIL_BUCKETS in cloudflare/cocktails/cocktails_worker.js
+  function ctDetailBucket(id) {
+    let hash = 0x811c9dc5;
+    const text = String(id);
+    for (let i = 0; i < text.length; i += 1) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return hash % CT_DETAIL_BUCKETS;
+  }
+
+  async function refreshCtLastSaved() {
+    if (!ctLastSavedEl) return;
+    if (!ctConfigured()) { ctLastSavedEl.textContent = ''; return; }
+    try {
+      const response = await fetch(`${ctWorkerUrl()}/meta`);
+      const meta = await response.json();
+      ctLastSavedEl.textContent = meta.count
+        ? `Opgeslagen: ${meta.count.toLocaleString('nl-NL')} cocktails (${new Date(meta.savedAt).toLocaleString('nl-NL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}).`
+        : 'Er staan nog geen cocktails in de Worker.';
+    } catch {
+      ctLastSavedEl.textContent = '';
+    }
+  }
+
+  async function buildCtScript() {
+    const source = await fetch(new URL('../../../tools/cocktails-browser-export.js', import.meta.url)).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.text();
+    });
+    return source;
+  }
+
+  async function showCtBox() {
+    ctBox.classList.remove('hidden');
+    try {
+      ctScriptText.value = await buildCtScript();
+    } catch (error) {
+      ctScriptText.value = '';
+      ctCopyMsg.textContent = `⚠️ Kon het script niet laden (${error.message}).`;
+    }
+  }
+
+  ctShowBtn?.addEventListener('click', showCtBox);
+  ctCopyBtn?.addEventListener('click', async () => {
+    if (!ctScriptText.value) await showCtBox();
+    if (!ctScriptText.value) return;
+    try {
+      await navigator.clipboard.writeText(ctScriptText.value);
+      ctCopyMsg.textContent = '✅ Gekopieerd. Ga naar stap 2.';
+    } catch {
+      ctScriptText.closest('details').open = true;
+      ctScriptText.select();
+      ctCopyMsg.textContent = 'Selecteer het script hieronder en kopieer met Ctrl+C.';
+    }
+  });
+  ctStopBtn?.addEventListener('click', () => { ctStop = true; ctStopBtn.disabled = true; });
+
+  function readCtProgress(exportedAt) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CT_PROGRESS_KEY) || 'null');
+      if (saved && saved.exportedAt === exportedAt && Array.isArray(saved.done)) return new Set(saved.done);
+    } catch { /* ignore */ }
+    return new Set();
+  }
+  function writeCtProgress(exportedAt, done) {
+    try { localStorage.setItem(CT_PROGRESS_KEY, JSON.stringify({ exportedAt, done: Array.from(done) })); } catch { /* ignore */ }
+  }
+
+  async function importCtFile(file) {
+    if (!ctConfigured()) {
+      ctStatus.textContent = '⚠️ Nog geen Cocktails-Worker ingesteld in config.js (cocktails.workerUrl).';
+      return;
+    }
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      ctStatus.textContent = '⚠️ Dat bestand is geen geldige JSON. Kies cocktails-export.json.';
+      return;
+    }
+    if (!data || data.app !== 'kalininiels-cocktail-export' || !Array.isArray(data.index) || typeof data.details !== 'object') {
+      ctStatus.textContent = '⚠️ Dit is niet het export-bestand van het cocktails-script.';
+      return;
+    }
+    const index = data.index.filter((item) => item && item.id);
+    if (!index.length) { ctStatus.textContent = '⚠️ Het bestand bevat geen cocktails.'; return; }
+
+    const workerUrl = ctWorkerUrl();
+    const units = [];
+    const chunks = Math.ceil(index.length / CT_INDEX_CHUNK);
+    for (let c = 0; c < chunks; c += 1) {
+      const items = index.slice(c * CT_INDEX_CHUNK, (c + 1) * CT_INDEX_CHUNK);
+      units.push({ key: `I|${c}`, body: { kind: 'index', chunk: c, items }, label: `lijst ${c + 1}/${chunks}`, recipes: 0 });
+    }
+    units.push({ key: 'M', body: { kind: 'meta', chunks, count: index.length, exportedAt: data.exportedAt || '', complete: Boolean(data.complete) }, label: 'overzicht', recipes: 0 });
+
+    const buckets = new Map();
+    Object.entries(data.details || {}).forEach(([id, detail]) => {
+      const b = ctDetailBucket(id);
+      if (!buckets.has(b)) buckets.set(b, {});
+      buckets.get(b)[id] = detail;
+    });
+    let trimmed = 0;
+    Array.from(buckets.entries()).sort((a, b) => a[0] - b[0]).forEach(([bucket, items]) => {
+      const ids = Object.keys(items);
+      let size = JSON.stringify(items).length;
+      while (size > CT_MAX_PACK_BYTES && ids.length > 1) { // past niet in één opslag-stap: laatste laten vallen
+        delete items[ids.pop()];
+        trimmed += 1;
+        size = JSON.stringify(items).length;
+      }
+      units.push({ key: `D|${bucket}`, body: { kind: 'details', bucket, items }, label: `recepten ${bucket + 1}/${CT_DETAIL_BUCKETS}`, recipes: Object.keys(items).length });
+    });
+
+    const done = readCtProgress(data.exportedAt);
+    const todo = units.filter((u) => !done.has(u.key));
+    if (!todo.length) { ctStatus.textContent = '✅ Dit bestand is al volledig geïmporteerd.'; return; }
+    const minutes = Math.max(1, Math.ceil((todo.length * CT_IMPORT_DELAY_MS) / 60000));
+    const partial = data.complete ? '' : ' (let op: de export is niet compleet, je importeert wat er tot nu toe was)';
+    if (!confirm(`${index.length.toLocaleString('nl-NL')} cocktails en ${Object.keys(data.details || {}).length.toLocaleString('nl-NL')} recepten importeren in ${todo.length} stappen${partial}? Dit duurt ± ${minutes} minuut/minuten. Laat dit tabblad open staan.`)) return;
+
+    ctRunning = true;
+    ctStop = false;
+    ctShowBtn.disabled = true;
+    ctStopBtn.disabled = false;
+    ctStopBtn.classList.remove('hidden');
+    ctProgress.classList.remove('hidden');
+    ctProgress.max = todo.length;
+    ctProgress.value = 0;
+
+    let okRecipes = 0;
+    let failures = 0;
+    let consecutive = 0;
+    let stopReason = '';
+
+    for (let i = 0; i < todo.length && !ctStop && !stopReason; i += 1) {
+      const unit = todo[i];
+      ctStatus.textContent = `Importeren… ${i + 1} van ${todo.length} (${unit.label})`;
+      let attempt = 0;
+      for (;;) {
+        attempt += 1;
+        let response;
+        let reply = {};
+        try {
+          response = await fetch(`${workerUrl}/import`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(unit.body) });
+          reply = await response.json().catch(() => ({}));
+        } catch (error) {
+          reply = { error: error.message };
+        }
+        if (response && response.ok) {
+          done.add(unit.key);
+          writeCtProgress(data.exportedAt, done);
+          okRecipes += unit.recipes;
+          consecutive = 0;
+          break;
+        }
+        if (response && response.status === 429 && /Daglimiet/i.test(reply.error || '')) {
+          stopReason = 'De daglimiet van de Worker is bereikt. Kies morgen hetzelfde bestand opnieuw: het gaat verder waar het bleef.';
+          break;
+        }
+        if (response && response.status === 429 && attempt <= 3) {
+          ctStatus.textContent = `Importeren… even wachten (te veel aanvragen per minuut), ${i + 1} van ${todo.length}`;
+          await sleepMs(65000);
+          continue;
+        }
+        failures += 1;
+        consecutive += 1;
+        if (consecutive >= 5) stopReason = `Vijf keer achter elkaar mislukt (${reply.error || 'onbekende fout'}).`;
+        break;
+      }
+      ctProgress.value = i + 1;
+      await sleepMs(CT_IMPORT_DELAY_MS);
+    }
+
+    const summary = `${okRecipes.toLocaleString('nl-NL')} recepten opgeslagen${failures ? `, ${failures} stap(pen) mislukt` : ''}${trimmed ? `, ${trimmed} recepten te groot voor opslag en overgeslagen` : ''}.`;
+    if (stopReason) ctStatus.textContent = `⚠️ Gestopt: ${stopReason} ${summary}`;
+    else if (ctStop) ctStatus.textContent = `⏹️ Gestopt (wat al binnen is blijft staan; kies het bestand later opnieuw om verder te gaan). ${summary}`;
+    else ctStatus.textContent = `✅ Klaar. ${summary} Open nu de Cocktails-pagina.`;
+
+    ctRunning = false;
+    ctShowBtn.disabled = false;
+    ctStopBtn.classList.add('hidden');
+    ctProgress.classList.add('hidden');
+    refreshCtLastSaved();
+  }
+
+  ctImportFile?.addEventListener('change', async () => {
+    const file = ctImportFile.files?.[0];
+    if (!file || ctRunning) return;
+    await importCtFile(file);
+    ctImportFile.value = '';
+  });
+  refreshCtLastSaved();
+
   // ---- AH-recepten: alles in één keer ophalen -------------------------------
   // ÉÉN knop. Stap 1: een proefaanvraag via de Worker (live=1). Lukt dat, dan
   // loopt hij langs elke categorie + subcategorie uit config.js (ahRecipes) en

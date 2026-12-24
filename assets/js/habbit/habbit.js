@@ -62,6 +62,103 @@ async function save() {
   saving = false; render();
 }
 
+// ---- click & drag to reorder (mouse, pen and touch) -------------------------------------------
+// The picked-up item grows 10 %, follows the pointer, and the other items slide smoothly to the
+// slot they will get. On touch you hold for a moment first, so normal scrolling keeps working.
+// Works for a grid (dashboard) and a list (colour order dialog); the page or the dialog autoscrolls.
+const NO_DRAG = 'button, a, input, select, textarea, label';
+function enableDragSort(box, { itemSel, scroller = window, onDrop, scale = 1.1 }) {
+  const isWin = scroller === window;
+  const off = () => (isWin ? { x: scrollX, y: scrollY } : { x: scroller.scrollLeft, y: scroller.scrollTop });
+  box.addEventListener('dragstart', (e) => e.preventDefault());
+  box.addEventListener('pointerdown', (e) => {
+    if (e.button > 0 || !e.isPrimary) return;
+    const el = e.target.closest(itemSel);
+    if (!el || !box.contains(el) || e.target.closest(NO_DRAG)) return;
+    const touch = e.pointerType === 'touch';
+    const start = { x: e.clientX, y: e.clientY }, cur = { ...start };
+    let active = false, timer = 0, items, slots, from, target, raf = 0;
+
+    const pageRect = (n) => { const r = n.getBoundingClientRect(), o = off(); return { x: r.left + o.x, y: r.top + o.y, w: r.width, h: r.height }; };
+    const stop = () => {
+      clearTimeout(timer); cancelAnimationFrame(raf);
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel);
+      removeEventListener('touchmove', block); removeEventListener('contextmenu', block);
+    };
+    const block = (e2) => { if (active && e2.cancelable) e2.preventDefault(); };
+    const clean = () => {
+      (items || [el]).forEach((n) => { n.style.transition = n.style.transform = n.style.zIndex = n.style.willChange = ''; n.classList.remove('hb-drag'); });
+      document.body.classList.remove('hb-grabbing');
+    };
+    const layout = () => {
+      const o = off();
+      const dx = cur.x + o.x - (start.x + o0.x), dy = cur.y + o.y - (start.y + o0.y);
+      el.style.transform = `translate(${dx}px,${dy}px) scale(${scale})`;
+      const cx = slots[from].x + slots[from].w / 2 + dx, cy = slots[from].y + slots[from].h / 2 + dy;
+      let best = from, bestD = Infinity;
+      slots.forEach((s2, i) => { const d = (s2.x + s2.w / 2 - cx) ** 2 + (s2.y + s2.h / 2 - cy) ** 2; if (d < bestD) { bestD = d; best = i; } });
+      target = best;
+      const order = items.map((_, i) => i).filter((i) => i !== from);
+      order.splice(target, 0, from);
+      order.forEach((orig, pos) => {
+        if (orig === from) return;
+        items[orig].style.transform = `translate(${slots[pos].x - slots[orig].x}px,${slots[pos].y - slots[orig].y}px)`;
+      });
+    };
+    let o0;
+    const tick = () => {
+      if (!active) return;
+      const r = isWin ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect();
+      const edge = 70, zone = (cur.y - r.top < edge) ? -(edge - (cur.y - r.top)) : (r.bottom - cur.y < edge) ? edge - (r.bottom - cur.y) : 0;
+      if (zone) { const step = Math.max(-22, Math.min(22, zone / 3)); if (isWin) scrollBy(0, step); else scroller.scrollTop += step; layout(); }
+      raf = requestAnimationFrame(tick);
+    };
+    const begin = () => {
+      active = true;
+      items = Array.from(box.querySelectorAll(itemSel));
+      from = items.indexOf(el); target = from;
+      o0 = off(); slots = items.map(pageRect);
+      items.forEach((n) => { n.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)'; n.style.willChange = 'transform'; });
+      el.style.transition = 'none'; el.style.zIndex = '60'; el.classList.add('hb-drag');
+      document.body.classList.add('hb-grabbing');
+      if (navigator.vibrate && touch) navigator.vibrate(12);
+      layout(); raf = requestAnimationFrame(tick);
+    };
+    const move = (e2) => {
+      if (e2.pointerId !== e.pointerId) return;
+      cur.x = e2.clientX; cur.y = e2.clientY;
+      const moved = Math.hypot(cur.x - start.x, cur.y - start.y);
+      if (!active) {
+        if (touch ? moved > 10 : moved > 4) { if (touch) { stop(); return; } begin(); } // touch: moving before the hold = scrolling
+        return;
+      }
+      e2.preventDefault(); layout();
+    };
+    const up = (e2) => {
+      if (e2.pointerId !== e.pointerId) return;
+      stop();
+      if (!active) return;
+      layout();
+      const s2 = slots[target];
+      el.style.transition = 'transform .2s cubic-bezier(.2,.8,.2,1)';
+      el.style.transform = `translate(${s2.x - slots[from].x}px,${s2.y - slots[from].y}px) scale(1)`;
+      const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
+      addEventListener('click', eat, true);
+      setTimeout(() => removeEventListener('click', eat, true), 60);
+      setTimeout(() => { const f = from, t = target; clean(); active = false; if (f !== t) onDrop(f, t); }, 210);
+    };
+    const cancel = (e2) => { if (e2.pointerId !== e.pointerId) return; stop(); if (active) { clean(); active = false; } };
+    addEventListener('pointermove', move, { passive: false });
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', cancel);
+    if (touch) {
+      addEventListener('touchmove', block, { passive: false });
+      addEventListener('contextmenu', block);
+      timer = setTimeout(begin, 260);
+    }
+  });
+}
+
 // every change to one habit goes through here, so it can be undone (max 10)
 function change(h, fn) {
   const list = (history[h.id] ||= []);
@@ -124,12 +221,13 @@ function drawApp() {
   const h = habit();
   if (!h) {
     app.innerHTML = `<div class="hb-top${sorting ? ' is-sorting' : ''}"><h1 class="hb-home"><a href="#" data-a="home">Habits</a></h1>${years()}${btn('sort', 'Habits beheren', sorting ? 'Opslaan' : '⋯', sorting ? 'class="btn btn-primary hb-pill"' : '')}</div>${status}
-      <div class="hb-dash">${data.habits.map((x, i) => `<article class="hb-card hb-tile" data-a="open" data-id="${x.id}" tabindex="0">
+      <div class="hb-dash${sorting ? ' is-sorting' : ''}">${data.habits.map((x, i) => `<article class="hb-card hb-tile" data-a="open" data-id="${x.id}" tabindex="0">
         <h2 ${sorting ? `data-a="rename" data-id="${x.id}" title="Naam wijzigen"` : ''}>${esc(x.name)}</h2>
         ${sorting ? `<div class="hb-row">${btn('up', 'Eerder zetten', '↑', `data-id="${x.id}" ${i ? '' : 'disabled'}`)}${btn('down', 'Later zetten', '↓', `data-id="${x.id}" ${i < data.habits.length - 1 ? '' : 'disabled'}`)}${btn('rename', 'Naam wijzigen', '✏️', `data-id="${x.id}"`)}${btn('remove', 'Verwijderen', 'Verwijderen', `class="btn btn-primary btn-sm hb-del" data-id="${x.id}"`)}</div>`
         : `<div class="hb-split">${yearGrid(x)}<div class="hb-legend">${x.colors.map((c) => `<span class="sw" style="background:${c.hex}" title="${esc(c.name)}"></span>`).join('')}</div></div>`}
       </article>`).join('')}<button class="hb-card hb-add" data-a="new" aria-label="Nieuwe habit">+</button></div>`;
     fitAdd();
+    if (sorting) enableDragSort($('.hb-dash', app), { itemSel: '.hb-tile', onDrop: (f, t) => { const [m] = data.habits.splice(f, 1); data.habits.splice(t, 0, m); render(); save(); } });
     return;
   }
   const head = `<h1>${route()[1] ? `Statistieken van ${esc(h.name)}` : btn('rename', 'Naam wijzigen', esc(h.name), `data-id="${h.id}"`)}</h1>`;
@@ -223,6 +321,7 @@ function colorDialog(h, id) {
   const c = old ? { ...old } : { id: uid(), name: '', hex: free, snip: false, note: false };
   let at = old ? h.colors.indexOf(old) : h.colors.length;
   show(`<form><label>Beschrijving<input name="n" maxlength="60" required value="${esc(c.name)}"></label>
+    <label>Hex-kleurcode<input name="hexText" maxlength="7" autocomplete="off" spellcheck="false" inputmode="text" value="${c.hex}" aria-label="Hex-kleurcode, bijvoorbeeld #f5aecd"></label>
     <div class="hb-row">${PRESETS.map((p) => `<button type="button" class="preset" data-hex="${p}" style="background:${p}" aria-label="Kleur ${p}" ${used.includes(p) ? 'disabled title="Al in gebruik"' : ''}></button>`).join('')}<label class="preset wheel" title="Eigen kleur"><span class="flip">🎨</span><input type="color" name="hex" value="${c.hex}" aria-label="Eigen kleur"></label></div><p id="err" role="alert" hidden>Deze kleur is al in gebruik bij deze habit.</p>
     <label><input type="checkbox" name="snip" ${c.snip ? 'checked' : ''}> Snipperdag (vraagt om een reden)</label>
     <label><input type="checkbox" name="note" ${c.note ? 'checked' : ''}> Notitie mogelijk</label>
@@ -232,12 +331,22 @@ function colorDialog(h, id) {
   const mark = () => {
     const hex = f.elements.hex.value;
     f.querySelectorAll('[data-hex]').forEach((p) => p.setAttribute('aria-pressed', p.dataset.hex === hex));
+    if (document.activeElement !== f.elements.hexText) f.elements.hexText.value = hex;
+    f.elements.hexText.setAttribute('aria-invalid', 'false');
     const wheel = $('.wheel', f), custom = !PRESETS.includes(hex);
     wheel.classList.toggle('chosen', custom); wheel.style.background = custom ? hex : '';
     const dup = used.includes(hex.toLowerCase());
     $('#err', f).hidden = !dup; f.querySelector('.btn-primary').disabled = dup;
   };
   mark(); f.elements.hex.oninput = mark;
+  f.elements.hexText.oninput = () => { // typing a code: #abc, abc, #aabbcc or aabbcc
+    let v = f.elements.hexText.value.trim().replace(/^#?/, '#').toLowerCase();
+    if (/^#[0-9a-f]{3}$/.test(v)) v = `#${[...v.slice(1)].map((ch) => ch + ch).join('')}`;
+    const ok = /^#[0-9a-f]{6}$/.test(v);
+    f.elements.hexText.setAttribute('aria-invalid', String(!ok));
+    if (ok) { f.elements.hex.value = v; mark(); } else f.querySelector('.btn-primary').disabled = true;
+  };
+  f.elements.hexText.onblur = mark;
   f.onclick = async (e) => {
     const b = e.target.closest('button');
     if (b?.dataset.hex) { f.elements.hex.value = b.dataset.hex; mark(); }
@@ -253,11 +362,41 @@ function colorDialog(h, id) {
   f.onsubmit = (e) => {
     e.preventDefault();
     const v = f.elements;
+    if (f.elements.hexText.getAttribute('aria-invalid') === 'true') return;
     Object.assign(c, { name: v.n.value.trim(), hex: v.hex.value, snip: v.snip.checked, note: v.note.checked });
     if (!c.name || used.includes(c.hex.toLowerCase())) return;
     dlg.close();
     change(h, (x) => { x.colors = x.colors.filter((y) => y.id !== c.id); x.colors.splice(at, 0, c); });
   };
+}
+
+// order of the colours of one habit: drag (or ↑ ↓), ✏️ edits a colour. Applied as ONE undo step on "Gereed".
+function orderDialog(h) {
+  let ids = h.colors.map((c) => c.id);
+  const apply = () => {
+    if (ids.every((id, i) => id === h.colors[i].id)) return;
+    change(h, (x) => { x.colors = ids.map((id) => x.colors.find((c) => c.id === id)); });
+  };
+  const draw = () => {
+    show(`<h2 class="hb-dlg-title">Kleuren ordenen</h2>
+      <p class="hb-hint">Houd een kleur vast en sleep hem naar een andere plek, of gebruik de pijltjes.</p>
+      <ul class="hb-order">${ids.map((id, i) => {
+        const c = h.colors.find((x) => x.id === id);
+        return `<li class="hb-ord" data-id="${id}"><span class="grip" aria-hidden="true">⋮⋮</span><span class="sw" style="background:${c.hex}"></span><span class="t">${esc(c.name)}</span>
+          <span class="hb-ord-btns">${btn('', 'Eerder zetten', '↑', `data-mv="-1" data-id="${id}" ${i ? '' : 'disabled'}`)}${btn('', 'Later zetten', '↓', `data-mv="1" data-id="${id}" ${i < ids.length - 1 ? '' : 'disabled'}`)}${btn('', 'Kleur aanpassen', '✏️', `data-edit="${id}"`)}</span></li>`;
+      }).join('')}</ul>
+      <div class="hb-row"><button type="button" id="no" class="btn btn-outline btn-lg">Annuleren</button><button type="button" id="ok" class="btn btn-primary btn-lg">Gereed</button></div>`);
+    enableDragSort($('.hb-order', dlg), { itemSel: '.hb-ord', scroller: dlg, onDrop: (f, t) => { const [m] = ids.splice(f, 1); ids.splice(t, 0, m); draw(); } });
+    dlg.onclick = (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.mv) { const i = ids.indexOf(b.dataset.id), j = i + Number(b.dataset.mv); [ids[i], ids[j]] = [ids[j], ids[i]]; draw(); }
+      if (b.dataset.edit) { apply(); colorDialog(h, b.dataset.edit); }
+      if (b.id === 'no') dlg.close();
+      if (b.id === 'ok') { dlg.close(); apply(); }
+    };
+  };
+  draw();
 }
 
 // edits stay in a draft (also across ‹ ›) until "Gereed"
@@ -325,9 +464,9 @@ function click(e) {
   if (a === 'color') colorDialog(h, id);
   if (a === 'day') { selected = id; render(); dayDialog(habit(), id); }
   if (a === 'more') {
-    show(`<form method="dialog" class="menu"><button value="name" class="btn btn-primary btn-lg">✏️ Naam wijzigen</button><button value="del" class="btn btn-primary btn-lg">Habit verwijderen</button><button value="" class="btn btn-outline btn-lg">Annuleren</button></form>`);
+    show(`<form method="dialog" class="menu"><button value="name" class="btn btn-primary btn-lg">✏️ Naam wijzigen</button>${h.colors.length > 1 ? '<button value="order" class="btn btn-primary btn-lg">↕️ Kleuren ordenen</button>' : ''}<button value="del" class="btn btn-primary btn-lg">Habit verwijderen</button><button value="" class="btn btn-outline btn-lg">Annuleren</button></form>`);
     dlg.returnValue = '';
-    dlg.addEventListener('close', () => { if (dlg.returnValue === 'name') nameDialog(h); if (dlg.returnValue === 'del') removeHabit(h); }, { once: true });
+    dlg.addEventListener('close', () => { if (dlg.returnValue === 'name') nameDialog(h); if (dlg.returnValue === 'order') orderDialog(h); if (dlg.returnValue === 'del') removeHabit(h); }, { once: true });
   }
 }
 

@@ -751,6 +751,46 @@ put its id in `wrangler.toml`, `npx wrangler deploy`, then put
 put its id in `wrangler.toml`, `npx wrangler deploy`, then put
 `https://eigen-recepten.<your-subdomain>.workers.dev` in `config.js` → `ownRecipes.workerUrl`.
 
+### 2.16 `cloudflare/cocktails/` — Cocktails (24cocktails.com)
+
+**Files:** `cloudflare/cocktails/cocktails_worker.js` (+ `wrangler.toml`), page `cocktails.html`
+(`assets/js/cocktails/cocktails.js`, `cocktail-data.js`, `assets/css/cocktails/cocktails.css`),
+one-off export script `tools/cocktails-browser-export.js`, import panel on `dev.html` (🍸 Cocktails ophalen).
+**Config field:** `cocktails.workerUrl` in `config.js` (also the base-spirit buttons and filter groups).
+
+- **Bindings:** `COCKTAILS_KV` (new KV namespace). No secrets, no login.
+- **Why a browser export (same idea as §2.12 AH):** a Worker's IP can be blocked by the source
+  site, and the sandbox this was built in could not reach it at all. So the cocktails are collected
+  ONCE in your own browser while you have 24cocktails.com open, as a file, which you import via `dev.html`.
+- **KV layout:** `meta` (count, version `savedAt`), `index:<n>` (600 cocktails per block, short field
+  names, used for the cards AND all filters in the browser), `pack:<0..95>` (full recipes, 96 packs,
+  FNV-1a bucket — `detailBucket()` in the Worker and in `dev.js` must stay identical), `favorites`, `ratings`.
+  A complete import is ≈ 110 KV writes (free tier: 1000/day). Favourites/ratings are not touched by an import.
+- **Routes:** `GET /meta`, `GET /index?v=`, `GET /cocktail?id=`, `GET /state`, `PUT /favorites`,
+  `POST /rating`, `POST /import` (kinds `index`, `details`, `meta`).
+- **Pictures:** not downloaded. Only the image URLs are stored and hotlinked (`referrerpolicy="no-referrer"`);
+  a 🍸 appears if a picture does not load. Prep time on the cards is an *estimate* ("ca. N min") from the
+  method, techniques and number of ingredients, because the source gives no time.
+- Until `workerUrl` still contains `YOUR-SUBDOMAIN` the page shows a notice instead of the app.
+
+**Deploy:**
+1. `cd cloudflare/cocktails && npx wrangler kv namespace create COCKTAILS_KV` → put the id in `wrangler.toml`.
+2. `npx wrangler deploy`, then put `https://cocktails.<your-subdomain>.workers.dev` in `config.js` → `cocktails.workerUrl`
+   (and make sure your site's origin is in `ALLOWED_ORIGINS` at the top of the Worker).
+3. **Fetch the data:** `dev.html` → 🍸 Cocktails ophalen → *Stappenplan tonen* → copy script → open
+   `https://24cocktails.com/catalog` → F12 → Console → paste. It checks `robots.txt`, shows 3 test cocktails to
+   confirm, then crawls politely (0.7–1.5 s pause per request, backs off on errors; ≈ 7000 pages ≈ 2–3 hours).
+   The tab must stay open, but progress is kept in IndexedDB so you can stop (**Stop en bewaar**,
+   `cocktailStop()`) and continue later; `cocktailReset()` starts over; `cocktailDebug('negroni')` prints what
+   was parsed for one cocktail (send that if a field comes out wrong).
+4. Choose the downloaded `cocktails-export.json` on `dev.html` → import (≈ 1–2 minutes, resumable).
+5. Open `cocktails.html`.
+
+**Please check before running the crawl:** the 24cocktails.com terms of use and `robots.txt` (the script
+refuses to run if `robots.txt` disallows it), and keep the pauses as they are. The page is private (`noindex`).
+The parser was written from the page structure described for the site and could not be tried on the live
+markup — look at the 3 test cocktails and the quality summary at the end before importing.
+
 ### 2.14 `cloudflare/levenspech/` — Levenspech (custom images + custom content)
 
 **File:** `cloudflare/levenspech/levenspech_worker.js` (+ `wrangler.toml`)

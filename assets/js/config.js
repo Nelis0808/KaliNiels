@@ -182,6 +182,13 @@ export const siteConfig = {
       status: 'available',
     },
     {
+      title: 'Cocktails',
+      description: 'Ruim 7000 cocktails met filters, favorieten en rating.',
+      href: 'cocktails.html',
+      emoji: '🍸',
+      status: 'available',
+    },
+    {
       title: 'Dealtjes',
       description: 'Kortingen en acties per categorie, met dagen.',
       href: 'dealtjes.html',
@@ -827,6 +834,78 @@ export const siteConfig = {
           { label: 'Naam', type: 'text', visible: true },
         ],
       },
+    ],
+  },
+
+  // Config for the Cocktails page (assets/js/cocktails/cocktails.js).
+  // De cocktails komen van 24cocktails.com, maar worden NIET live opgehaald: je haalt ze
+  // eenmalig op met tools/cocktails-browser-export.js en importeert ze via dev.html in de
+  // Worker (cloudflare/cocktails/, ACTION-EXPANSION-PLAN.md §2.16). Bevat workerUrl hieronder
+  // 'YOUR-SUBDOMAIN', dan toont de pagina een melding in plaats van cocktails.
+  //   - baseTabs: de horizontale knoppen bovenaan (basisspirit). `id` = de waarde die 24cocktails
+  //     in de catalogus noemt ("na" = zonder alcohol).
+  //   - groups: de uitklapbare filters onder "Meer filters". `id` moet een van de groepen uit
+  //     cocktail-data.js zijn; `options[].id` zijn de waarden uit de data. Waarden die hier niet
+  //     staan maar wel in de data voorkomen, worden vanzelf achteraan toegevoegd (met een nette naam).
+  cocktails: {
+    workerUrl: 'https://cocktails.niels-luijten7.workers.dev',
+    sourceOrigin: 'https://24cocktails.com',
+    baseTabs: [
+      { id: 'gin', label: 'Gin', emoji: '🍸' },
+      { id: 'rum', label: 'Rum', emoji: '🌴' },
+      { id: 'whiskey', label: 'Whisky', emoji: '🥃' },
+      { id: 'vodka', label: 'Vodka', emoji: '❄️' },
+      { id: 'tequila', label: 'Tequila', emoji: '🌵' },
+      { id: 'brandy', label: 'Brandy', emoji: '🍇' },
+      { id: 'other', label: 'Overig', emoji: '✨', row: 1 },
+      { id: 'na', label: 'Alcoholvrij', emoji: '🍃', row: 1 },
+    ],
+    groups: [
+      { id: 'method', label: 'Methode', emoji: '🥄', options: [
+        { id: 'shake', label: 'Shaken' }, { id: 'stir', label: 'Roeren' }, { id: 'build', label: 'Bouwen in het glas' },
+        { id: 'blend', label: 'Blenden' }, { id: 'muddle', label: 'Muddelen' }, { id: 'layer', label: 'Lagen' },
+      ] },
+      { id: 'glass', label: 'Glas', emoji: '🥂', options: [
+        { id: 'coupe', label: 'Coupe / cocktailglas' }, { id: 'rocks', label: 'Rocks / tumbler' }, { id: 'highball', label: 'Highball' },
+        { id: 'wine', label: 'Wijn / champagne' }, { id: 'shot', label: 'Shotglas' }, { id: 'other', label: 'Overig glas' },
+      ] },
+      { id: 'category', label: 'Categorie', emoji: '🏷️', options: [
+        { id: 'classic', label: 'Klassiekers' }, { id: 'aperitivo', label: 'Aperitivo' }, { id: 'sour', label: 'Sours' },
+        { id: 'long', label: 'Longdrinks' }, { id: 'sparkling', label: 'Bruisend' }, { id: 'tiki', label: 'Tiki' },
+        { id: 'creamy', label: 'Romig' }, { id: 'dairy', label: 'Met zuivel' }, { id: 'coffee', label: 'Koffie' }, { id: 'tea', label: 'Thee' },
+        { id: 'hot', label: 'Warm' }, { id: 'frozen', label: 'Bevroren' }, { id: 'punch', label: 'Punch' }, { id: 'shots', label: 'Shots' },
+        { id: 'beer', label: 'Bier' }, { id: 'wine', label: 'Wijn' }, { id: 'summer', label: 'Zomer' }, { id: 'winter', label: 'Winter' },
+        { id: 'sweet', label: 'Zoet' }, { id: 'strong', label: 'Sterk' }, { id: 'low_abv', label: 'Laag alcohol' },
+        { id: 'non_alcoholic', label: 'Alcoholvrij' }, { id: 'quick', label: 'Snel' },
+      ] },
+      { id: 'family', label: 'Familie', emoji: '🧬', options: [
+        { id: 'martini', label: 'Martini' }, { id: 'sour', label: 'Sour' }, { id: 'highball', label: 'Highball' }, { id: 'collins', label: 'Collins' },
+        { id: 'fizz', label: 'Fizz' }, { id: 'spritz', label: 'Spritz' }, { id: 'equal-parts', label: 'Gelijke delen' },
+      ] },
+      { id: 'technique', label: 'Techniek', emoji: '🛠️', options: [
+        { id: 'double-strain', label: 'Dubbel zeven' }, { id: 'dry-shake', label: 'Droog shaken' }, { id: 'muddle', label: 'Muddelen' },
+        { id: 'blend', label: 'Blenden' }, { id: 'flame', label: 'Vlam' }, { id: 'float', label: 'Laagje erop (float)' },
+        { id: 'rinse', label: 'Glas spoelen' }, { id: 'swizzle', label: 'Swizzle' },
+      ] },
+      { id: 'diet', label: 'Dieet', emoji: '🌱', options: [
+        { id: 'vegan', label: 'Veganistisch' }, { id: 'no-egg', label: 'Zonder ei' }, { id: 'no-dairy', label: 'Zonder zuivel' },
+        { id: 'no-sugar', label: 'Zonder suiker' }, { id: 'no-citrus', label: 'Zonder citrus' },
+      ] },
+      { id: 'color', label: 'Kleur', emoji: '🎨', options: [
+        { id: 'red', label: 'Rood', swatch: '#d63a3a' }, { id: 'pink', label: 'Roze', swatch: '#f08cb4' }, { id: 'orange', label: 'Oranje', swatch: '#f28c28' },
+        { id: 'yellow', label: 'Geel', swatch: '#f2d03b' }, { id: 'green', label: 'Groen', swatch: '#4caf50' }, { id: 'blue', label: 'Blauw', swatch: '#2f7de1' },
+        { id: 'purple', label: 'Paars', swatch: '#8a56c9' }, { id: 'brown', label: 'Bruin', swatch: '#8b5a2b' },
+      ] },
+      { id: 'ingredients', label: 'Aantal ingrediënten', emoji: '🧮', options: [
+        { id: '2', label: '2' }, { id: '3', label: '3' }, { id: '4', label: '4' }, { id: '5', label: '5 of meer' },
+      ] },
+      { id: 'strength', label: 'Sterkte', emoji: '💪', options: [
+        { id: 'zero', label: 'Geen alcohol' }, { id: 'low', label: 'Licht (< 10%)' }, { id: 'mid', label: 'Middel (10–20%)' },
+        { id: 'high', label: 'Sterk (20–30%)' }, { id: 'xhigh', label: 'Heel sterk (30%+)' },
+      ] },
+      { id: 'time', label: 'Bereidingstijd (schatting)', emoji: '⏱️', options: [
+        { id: 't2', label: 'Max. 2 min' }, { id: 't3', label: '3 min' }, { id: 't5', label: '4–5 min' }, { id: 't6', label: '6 min of meer' },
+      ] },
     ],
   },
 

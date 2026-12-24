@@ -199,6 +199,40 @@
           </div>
         </div>
 
+        <!-- COCKTAILS — de ± 7000 cocktails van 24cocktails.com. Net als bij AH-recepten
+             wordt er EENMALIG in je eigen browser (op 24cocktails.com) een script gedraaid
+             dat het bestand cocktails-export.json maakt; hier laad je dat in. De import
+             gaat in ± 110 kleine stappen naar de Worker en is hervatbaar. -->
+        <div class="dev-panel">
+          <h2>🍸 Cocktails ophalen</h2>
+          <p class="dev-panel-hint">Haalt alle cocktails van 24cocktails.com op (alleen wat de Cocktails-pagina nodig heeft) en slaat ze op in de Cocktails-Worker. Het ophalen gebeurt één keer in je eigen browser, rustig en met pauzes (± 2 à 3 uur voor alles); daarna laad je hier het bestand in. Favorieten en ratings blijven bij een nieuwe import gewoon staan.</p>
+          <div class="dev-button-row">
+            <button type="button" id="devCtShowBtn" class="btn btn-primary btn-sm">Stappenplan tonen</button>
+            <button type="button" id="devCtStopBtn" class="btn btn-outline btn-sm hidden">Stop</button>
+          </div>
+          <progress id="devCtProgress" class="dev-progress hidden" value="0" max="1"></progress>
+          <p id="devCtStatus" class="dev-status" role="status"></p>
+          <p id="devCtLastSaved" class="dev-status" role="status"></p>
+
+          <div id="devCtBox" class="dev-ah-browser hidden">
+            <h3>Stappenplan: ophalen met je eigen browser (eenmalig)</h3>
+            <ol>
+              <li>Klik op <button type="button" id="devCtCopyBtn" class="btn btn-outline btn-sm">Kopieer script</button> <span id="devCtCopyMsg" class="dev-ah-copy-msg"></span></li>
+              <li>Open <a href="https://24cocktails.com/catalog" target="_blank" rel="noopener noreferrer">24cocktails.com/catalog</a> in een nieuw tabblad (gewoon Chrome of Edge).</li>
+              <li>Druk op <kbd>F12</kbd> en klik op het tabblad <strong>Console</strong>.</li>
+              <li>Plak het script (<kbd>Ctrl</kbd>+<kbd>V</kbd>) en druk op <kbd>Enter</kbd>. Chrome vraagt soms eerst om <code>allow pasting</code> te typen: doe dat, Enter, en plak daarna opnieuw.</li>
+              <li>Het script controleert eerst <code>robots.txt</code> en laat je daarna drie cocktails als proef zien. Klopt dat, bevestig dan. Bovenaan de pagina verschijnt een balk met voortgang en een <em>Stop en bewaar</em>-knop. Laat het tabblad <strong>open staan</strong>; sluit je het toch, dan gaat het de volgende keer verder waar het bleef.</li>
+              <li>Aan het eind downloadt de browser <code>cocktails-export.json</code>. Kies dat bestand hier:
+                <input type="file" id="devCtImportFile" accept="application/json,.json"></li>
+            </ol>
+            <p class="dev-panel-hint">Klopt de proef niet, of komt er iets raars uit? Typ in de console <code>cocktailDebug('negroni')</code> en stuur me de uitvoer. Opnieuw beginnen kan met <code>cocktailReset()</code>.</p>
+            <details>
+              <summary>Kopiëren werkt niet? Selecteer het script hier handmatig</summary>
+              <textarea id="devCtScriptText" class="dev-ah-script" readonly rows="6" aria-label="Script voor de console"></textarea>
+            </details>
+          </div>
+        </div>
+
         <!-- Levenspech-beheer: de inhoud (beroepen, kaarten, huizen, voertuigen, regels) en de plaatjes van het spel. Dit stond eerst
              in het spel zelf (⚙️ Beheer); het hoort hier. Inloggen via 👤 Profiel is nodig om op te slaan. -->
         <div class="dev-panel">

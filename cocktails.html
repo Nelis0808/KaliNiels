@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<!--
+  COCKTAILS PAGE
+  Ruim 7000 cocktails van 24cocktails.com, met:
+    - horizontale basisfilters bovenaan (basisspirit, zoeken, favorieten, rating, sorteren),
+    - uitklapbare extra filters (methode, glas, categorie, familie, techniek, dieet, kleur,
+      aantal ingrediënten, sterkte, tijd, beginletter) met live tellers,
+    - Reset + opgeslagen filters ("Mijn filters"),
+    - een kaartenraster met de afgewerkte drink (hartje rechtsboven),
+    - een uitgebreide weergave met 4 foto's (stap 1 t/m 4), ingrediënten die meeschalen met het
+      aantal glazen, bereiding, tips van de barman, variaties, rating en gerelateerde cocktails.
+  Logica: assets/js/cocktails/cocktails.js (+ cocktail-data.js voor de pure functies).
+  Opslag: cloudflare/cocktails/ (zie ACTION-EXPANSION-PLAN.md §2.16). De cocktails worden eenmalig
+  opgehaald met tools/cocktails-browser-export.js en via dev.html geïmporteerd.
+  Gebruikt recepten.css voor alles wat al bestond (tabs, chips, kaarten, popup) + cocktails.css voor het nieuwe.
+-->
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Cocktails zoeken en filteren op basis, methode, glas, sterkte en meer — met favorieten en rating.">
+  <meta name="theme-color" content="#F5F5F5">
+
+  <title>Cocktails</title>
+
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="assets/css/main.css">
+  <link rel="stylesheet" href="assets/css/recepten/recepten.css">
+  <link rel="stylesheet" href="assets/css/cocktails/cocktails.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Ga naar inhoud</a>
+
+  <noscript>
+    <p style="text-align:center; padding:1rem; background:#FFD700;">
+      Deze pagina heeft JavaScript nodig om cocktails te tonen.
+    </p>
+  </noscript>
+
+  <div data-include="header"></div>
+
+  <main id="main">
+    <section id="hero" class="hero">
+      <div class="container">
+        <h1>🍸 Cocktails</h1>
+        <p>Zoek, filter en bewaar favoriete cocktails.</p>
+      </div>
+    </section>
+
+    <section class="container" id="cocktailsApp">
+      <!-- Getoond zolang config.js's cocktails.workerUrl nog de placeholder is -->
+      <div id="ctConfigWarning" class="rpt-config-warning hidden">
+        ⚠️ Nog geen Worker gekoppeld. Zie <strong>ACTION-EXPANSION-PLAN.md</strong> (§2.16) om de cocktails op te halen en te importeren.
+      </div>
+
+      <!-- Getoond als de Worker werkt maar er nog niets is geïmporteerd -->
+      <div id="ctEmptyNotice" class="rpt-config-warning hidden">
+        🍸 De Worker is gekoppeld, maar er staan nog geen cocktails in. Haal ze op via <strong>dev.html</strong> → “Cocktails ophalen”.
+      </div>
+
+      <div id="ctToolbar" class="rpt-toolbar ct-toolbar">
+        <!-- 1. Zoeken (links) + aantal glazen (rechts, rekent alles om naar ml) -->
+        <div class="ct-top-row">
+          <div class="rpt-search-row ct-search-row">
+            <label for="ctSearch" class="sr-only">Zoek een cocktail of ingrediënt</label>
+            <input type="search" id="ctSearch" placeholder="🔎 Zoek op naam of ingrediënt, bv. negroni, campari, munt…" maxlength="80" autocomplete="off">
+          </div>
+          <div class="ct-glasses-default">
+            <label for="ctGlassesDefault">🍸 Aantal glazen</label>
+            <input type="number" id="ctGlassesDefault" min="1" max="20" step="1" value="1" inputmode="numeric">
+          </div>
+        </div>
+
+        <!-- 2. Alles + Favorieten / Overig / Alcoholvrij + Reset -->
+        <div class="ct-tab-row">
+          <div id="ctTabsMain" class="rpt-tabs ct-tabs" role="group" aria-label="Selectie"></div>
+          <button type="button" id="ctReset" class="rpt-tab ct-reset" disabled>↺ Reset filters</button>
+        </div>
+
+        <!-- 3. Basisspirit als horizontale knoppen -->
+        <div id="ctTabs" class="rpt-tabs ct-tabs" role="group" aria-label="Basisspirit"></div>
+
+        <!-- 4. Rating en tijd: zelf een getal in te typen -->
+        <div class="ct-quick-row" role="group" aria-label="Rating en tijd">
+          <button type="button" id="ctFilterUnrated" class="rpt-chip ct-chip" aria-pressed="false">☆ Onbeoordeeld</button>
+          <span class="ct-quick-or" aria-hidden="true">of</span>
+          <label class="ct-num-chip" id="ctRatingBox" for="ctMinRating">
+            ⭐ Rating
+            <input type="number" id="ctMinRating" min="1" max="5" step="1" inputmode="numeric" placeholder="–" aria-label="Minimale rating (1 tot 5)">
+            <span aria-hidden="true">+</span>
+          </label>
+          <span class="ct-quick-sep" aria-hidden="true"></span>
+          <label class="ct-num-chip" id="ctTimeBox" for="ctMaxTime">
+            ⏱ Max.
+            <input type="number" id="ctMaxTime" min="1" max="99" step="1" inputmode="numeric" placeholder="–" aria-label="Maximale bereidingstijd in minuten">
+            <span>min</span>
+          </label>
+        </div>
+
+        <!-- 5. Sorteren + Meer filters + Verras me -->
+        <div id="ctSortRow" class="rpt-sort-row ct-sort-row">
+          <label for="ctSort">↕️ Sorteren</label>
+          <select id="ctSort">
+            <option value="name">Naam (A–Z)</option>
+            <option value="nameDesc">Naam (Z–A)</option>
+            <option value="rating">Hoogste rating</option>
+            <option value="time">Snelst klaar</option>
+            <option value="fewest">Minste ingrediënten</option>
+            <option value="strong">Sterkste eerst</option>
+            <option value="light">Lichtste eerst</option>
+            <option value="random">Willekeurig</option>
+          </select>
+          <button type="button" id="ctMoreToggle" class="rpt-chip ct-chip ct-more-toggle is-open" aria-expanded="true" aria-controls="ctMore">⚙️ Meer filters <span class="ct-badge" id="ctMoreCount"></span> <span class="ct-caret" aria-hidden="true">▾</span></button>
+          <button type="button" id="ctSurprise" class="rpt-chip ct-chip" title="Open een willekeurige cocktail uit de huidige selectie">🎲 Verras me</button>
+        </div>
+
+        <!-- 6. UITKLAPBARE EXTRA FILTERS (klapmenu's per groep, standaard allemaal open) -->
+        <div id="ctMore" class="ct-more">
+          <div id="ctGroups" class="ct-groups"></div>
+          <div class="ct-more-actions">
+            <button type="button" id="ctSavePreset" class="btn btn-outline btn-sm">💾 Bewaar deze filters</button>
+            <button type="button" id="ctResetInPanel" class="btn btn-outline btn-sm">↺ Alles resetten</button>
+          </div>
+        </div>
+
+        <!-- Opgeslagen filters + actieve filters -->
+        <div id="ctPresets" class="ct-presets hidden" aria-label="Mijn filters"></div>
+        <div class="ct-active-row">
+          <div id="ctActive" class="ct-active" aria-label="Actieve filters"></div>
+        </div>
+      </div>
+
+      <p id="ctStatus" class="rpt-status" role="status" aria-live="polite">Cocktails laden…</p>
+
+      <div id="ctResults" class="rpt-results ct-results"></div>
+      <div class="ct-more-row"><button type="button" id="ctLoadMore" class="btn btn-outline hidden">Meer laden</button></div>
+    </section>
+  </main>
+
+  <!-- UITGEBREIDE WEERGAVE — gevuld door cocktails.js. De 4 foto's worden meteen mee geladen. -->
+  <div id="ctOverlay" class="rpt-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ctModalTitle">
+    <div class="rpt-modal-card ct-modal-card">
+      <button type="button" id="ctModalClose" class="rpt-modal-close" aria-label="Sluiten">✕</button>
+
+      <div id="ctModalBody" class="rpt-modal-body">
+        <div id="ctModalLoading" class="rpt-modal-loading">Cocktail laden…</div>
+
+        <div id="ctModalContent" class="rpt-modal-content hidden">
+          <div class="ct-hero">
+            <!-- Galerij: afgewerkte drink eerst, daarna stap 1 t/m 3 (swipe, pijltjes of puntjes) -->
+            <div class="ct-gallery" id="ctGallery" aria-roledescription="carrousel" aria-label="Foto's van de bereiding">
+              <div class="ct-gallery-track" id="ctGalleryTrack" tabindex="0"></div>
+              <button type="button" class="ct-gallery-nav ct-gallery-prev" id="ctGalleryPrev" aria-label="Vorige foto">‹</button>
+              <button type="button" class="ct-gallery-nav ct-gallery-next" id="ctGalleryNext" aria-label="Volgende foto">›</button>
+              <span class="ct-gallery-label" id="ctGalleryLabel"></span>
+              <div class="ct-gallery-dots" id="ctGalleryDots"></div>
+            </div>
+
+            <div class="ct-hero-info">
+              <h2 id="ctModalTitle" class="rpt-modal-title"></h2>
+
+              <!-- Rating bovenaan + hartje -->
+              <div class="ct-rating-row">
+                <div id="ctModalStars" class="ct-stars" role="radiogroup" aria-label="Rating"></div>
+                <span id="ctModalRatingText" class="ct-rating-text"></span>
+                <button type="button" id="ctModalFavorite" class="rpt-favorite-btn" aria-pressed="false" aria-label="Toevoegen aan favorieten"></button>
+              </div>
+
+              <div id="ctModalMeta" class="rpt-modal-meta ct-meta"></div>
+              <p id="ctModalDescription" class="rpt-modal-description"></p>
+              <blockquote id="ctModalStory" class="ct-story hidden"></blockquote>
+            </div>
+          </div>
+
+          <dl id="ctFacts" class="ct-facts"></dl>
+
+          <div class="rpt-modal-servings">
+            <label for="ctModalGlasses">🍸 Aantal glazen voor deze cocktail</label>
+            <div class="rpt-servings-stepper">
+              <button type="button" id="ctGlassesMinus" class="btn btn-outline btn-sm" aria-label="Minder glazen">−</button>
+              <input type="number" id="ctModalGlasses" min="1" max="20" step="1" value="1">
+              <button type="button" id="ctGlassesPlus" class="btn btn-outline btn-sm" aria-label="Meer glazen">+</button>
+            </div>
+          </div>
+
+          <div class="rpt-modal-columns">
+            <section class="rpt-modal-ingredients" aria-labelledby="ctIngredientsHeading">
+              <h3 id="ctIngredientsHeading">Ingrediënten</h3>
+              <ul id="ctModalIngredients" class="rpt-ingredients-list ct-ingredients"></ul>
+            </section>
+
+            <section class="rpt-modal-steps" aria-labelledby="ctStepsHeading">
+              <h3 id="ctStepsHeading">Bereiding</h3>
+              <ol id="ctModalSteps" class="rpt-steps-list ct-steps"></ol>
+            </section>
+          </div>
+
+          <section id="ctTipsSection" class="ct-block hidden" aria-labelledby="ctTipsHeading">
+            <h3 id="ctTipsHeading">Tips van de barman</h3>
+            <ul id="ctModalTips" class="ct-tips"></ul>
+          </section>
+
+          <section id="ctVariationsSection" class="ct-block hidden" aria-labelledby="ctVariationsHeading">
+            <h3 id="ctVariationsHeading">Variaties</h3>
+            <ul id="ctModalVariations" class="ct-variations"></ul>
+          </section>
+
+          <div class="rpt-modal-actions">
+            <button type="button" id="ctModalSurprise" class="btn btn-primary hidden">🎲 Verras me opnieuw</button>
+            <button type="button" id="ctModalAddToList" class="btn btn-primary">🛒 Zet op boodschappenlijstje</button>
+            <a id="ctModalSourceLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Bekijk op 24cocktails.com</a>
+          </div>
+
+          <!-- Alleen zichtbaar als het scherm breed genoeg is (zie cocktails.css) -->
+          <section id="ctRelatedSection" class="ct-related hidden" aria-labelledby="ctRelatedHeading">
+            <h3 id="ctRelatedHeading">Gerelateerde cocktails</h3>
+            <div id="ctRelated" class="ct-related-grid"></div>
+          </section>
+        </div>
+
+        <p id="ctModalError" class="rpt-modal-error hidden" role="alert"></p>
+      </div>
+    </div>
+  </div>
+
+  <div data-include="chrome-end"></div>
+
+  <script src="assets/js/main-watchdog.js"></script>
+  <script type="module" src="assets/js/main.js"></script>
+</body>
+</html>
