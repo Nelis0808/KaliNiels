@@ -33,6 +33,8 @@
        pages/home.css = rules unique to this page only. -->
   <link rel="stylesheet" href="assets/css/main.css">
   <link rel="stylesheet" href="assets/css/home/home.css">
+  <link rel="stylesheet" href="assets/css/home/christmas.css">
+  <link rel="stylesheet" href="assets/css/home/fireworks.css">
 </head>
 <body>
   <!-- Keyboard users can jump straight past the header to the content -->
@@ -53,6 +55,12 @@
         Samen voor <u><span id="daysTogether">0</span></u> dagen
         <span class="heart-beat" aria-hidden="true">❤️</span>
       </h1>
+
+      <!-- Gevuld door assets/js/home/christmas-greeting.js, alleen rond kerst (periode in config.js). -->
+      <div id="christmasGreeting" class="xmas-greeting" hidden></div>
+
+      <!-- Oud en nieuw / Chinees nieuwjaar: assets/js/home/fireworks-greeting.js -->
+      <div id="fireworksGreeting" hidden></div>
 
       <!-- Populated by assets/js/home/home-cards.js from siteConfig.pages, ALTIJD in alfabetische volgorde (op titel); nieuwe pagina's worden vanzelf op de juiste plek gezet. -->
       <div id="pageCardsGrid" class="cards-grid"></div>

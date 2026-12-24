@@ -1,0 +1,125 @@
+/*  =============================================================
+    OUD EN NIEUW + CHINEES NIEUWJAAR (index.html)
+    ============================================================= */
+
+body.has-fw-dock { padding-bottom: 180px; }
+body.has-fw-dock #backToTop { bottom: 196px; }
+body.fw-lock { overflow: hidden; }
+
+/* Vuurwerk met lont, onderaan het scherm */
+.fw-dock {
+  position: fixed;
+  inset: auto 0 0 0;
+  height: 180px;
+  z-index: var(--z-lightbox);
+  background: linear-gradient(to top, #0a1030 78%, rgba(10, 16, 48, 0));
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fw-dock.fw-chinese { background: linear-gradient(to top, #2a0509 78%, rgba(42, 5, 9, 0)); }
+.fw-dock canvas { width: 100%; height: 100%; display: block; cursor: none; touch-action: none; }
+.fw-dock canvas:focus-visible { outline: 2px solid #ffd166; outline-offset: -4px; }
+.fw-hint {
+  position: absolute;
+  inset: 38px 0 auto;
+  margin: 0 auto;
+  max-width: none;
+  text-align: center;
+  color: #ffe3a8;
+  font-family: var(--font-display);
+  pointer-events: none;
+}
+
+/* De scène: eerst schermvullend, daarna eventueel in de pagina.
+   De kleuren sluiten aan op de onderbalk. */
+.fw-stage {
+  --sky: linear-gradient(to top, #0a1030 0, #111a4a 30%, #04061a 100%);
+  position: relative;
+  height: 36rem;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+}
+.fw-stage.fw-chinese { --sky: linear-gradient(to top, #2a0509 0, #4a0a12 32%, #120205 100%); }
+.fw-stage.is-full {
+  position: fixed;
+  inset: 0;
+  height: auto;
+  border-radius: 0;
+  z-index: calc(var(--z-lightbox) + 1);
+}
+.fw-sky { position: absolute; inset: 0; background: var(--sky); }
+/* Zachte voorrand die van de onderbalk tot helemaal boven waait */
+.is-full .fw-sky {
+  top: -45vh;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 45vh);
+  mask-image: linear-gradient(to bottom, transparent, #000 45vh);
+  animation: fw-waft 2.2s cubic-bezier(.45, .05, .35, 1) both;
+}
+.fw-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#fireworksGreeting { margin: var(--space-4) auto var(--space-6); max-width: 46rem; }
+#fireworksGreeting[hidden] { display: none; }
+
+.fw-live {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.fw-chinese .fw-live { align-items: flex-end; padding-bottom: 6.5rem; }
+
+/* Staat al op zijn plek (voor het meten), wordt na de knal zichtbaar */
+.fw-message {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: .4em;
+  max-width: 16em;
+  margin: 0;
+  padding: 0 var(--space-4);
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 1rem + 2.6vw, 2.8rem);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  color: #fff6dd;
+  text-shadow: 0 0 6px #000, 0 0 18px rgba(255, 190, 90, .6);
+  opacity: 0;
+  transition: opacity 1s ease;
+}
+.has-message .fw-message { opacity: 1; }
+.fw-message .fw-spark { color: transparent; text-shadow: none; line-height: 1.15; }
+.fw-spark-big { flex-basis: 100%; font-size: 2.45em; }
+.fw-spark-love { font-size: 1.6em; }
+
+.fw-actions {
+  position: absolute;
+  inset: auto 0 var(--space-4) 0;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.fw-button {
+  padding: .5em 1.1em;
+  border: 1px solid rgba(255, 255, 255, .35);
+  border-radius: var(--radius-full);
+  background: rgba(0, 0, 0, .35);
+  color: #fff;
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.fw-button:hover, .fw-button:focus-visible { border-color: #ffd166; }
+/* Opnieuw en sluiten pas tonen als het bericht er is */
+.fw-stage.is-full:not(.has-message) .fw-replay { display: none; }
+.fw-stage:not(.is-full) .fw-close { display: none; }
+
+/* begint precies op de hoogte van de onderbalk (180px) */
+@keyframes fw-waft { from { transform: translateY(calc(100% - 45vh - 180px)); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .is-full .fw-sky { animation: none; }
+}

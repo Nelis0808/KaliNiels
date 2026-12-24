@@ -35,6 +35,8 @@ import { initTypewriter } from './modules/typewriter.js';
 import { initFooterYear } from './modules/footer-year.js';
 import { initDaysCounter } from './home/days-counter.js';
 import { initHomeCards } from './home/home-cards.js';
+import { initChristmasGreeting } from './home/christmas-greeting.js';
+import { initFireworksGreeting } from './home/fireworks-greeting.js';
 import { initDatePicker } from './date/date-picker.js';
 import { initTournament } from './tournament/tournament.js';
 import { initTicketmaster } from './ticketmaster/ticketmaster.js';
@@ -149,6 +151,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Page-specific features (each one bails out if not on that page)
   safeInit('initDaysCounter', initDaysCounter);     // index.html
   safeInit('initHomeCards', initHomeCards);         // index.html
+  safeInit('initChristmasGreeting', initChristmasGreeting); // index.html
+  safeInit('initFireworksGreeting', initFireworksGreeting); // index.html
   safeInit('initDatePicker', initDatePicker);       // date.html
   safeInit('initTournament', initTournament);       // tournament.html
   safeInit('initTicketmaster', initTicketmaster);   // ticketmaster.html

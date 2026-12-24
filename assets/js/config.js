@@ -51,6 +51,35 @@ export const siteConfig = {
   
   relationshipStartDate: '2021-07-12',
 
+  // Kerstgroet met veegbare sneeuw op de startpagina. Verschijnt elk jaar
+  // van `from` t/m `to` (beide dagen tellen mee); month 12 = december.
+  christmasGreeting: {
+    enabled: true,
+    from: { month: 12, day: 24 },
+    to:   { month: 12, day: 27 },
+    message: 'Een fijne kerst toegewenst cutie, love you!',
+  },
+
+  // Vuurwerk op de startpagina met oud en nieuw. {jaar} = het nieuwe jaar.
+  // burnSeconds = hoe lang de lont brandt.
+  newYearGreeting: {
+    enabled: true,
+    from: { month: 12, day: 30 },
+    to:   { month: 1, day: 2 },
+    burnSeconds: 6,
+    message: 'Een gelukkig {jaar} toegewenst cutie <3',
+  },
+
+  // Chinees nieuwjaar: de datum wordt elk jaar vanzelf berekend
+  // (assets/js/home/seasons.js). {dier} = dier van het nieuwe jaar.
+  chineseNewYearGreeting: {
+    enabled: true,
+    daysBefore: 3,
+    daysAfter: 3,
+    burnSeconds: 6,
+    message: 'Een gelukkig Jaar van {dier} toegewenst cutie <3',
+  },
+
   // Top navigation, rendered on every page that includes a
   // <header class="navbar">. Add a new page? Add a link here too.
   nav: [
