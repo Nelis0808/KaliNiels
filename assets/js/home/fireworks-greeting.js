@@ -10,8 +10,15 @@ import { siteConfig } from '../config.js';
 import { preview, previewYear, isInSeason, upcomingYear, chineseSeasonYear, chineseAnimal } from './seasons.js';
 import { createScene } from './fireworks-scene.js';
 import { toggleSound, soundOn, hiss } from './fireworks-sound.js';
+import { drawRocket, applyVeil, smooth } from './fireworks-fx.js';
 
 const rand = (min, max) => min + Math.random() * (max - min);
+
+// Verloop onderaan: tot aan "Steek de lont aan" vol, daarboven naar niets
+const SOLID = 96;
+const FADE = 330;
+const SKY_TIME = 2600; // ms waarin de lucht het scherm vult
+const PIECES = { chinese: ['#e5383b', '#c1121f', '#e5383b'], newyear: ['#5b6ee1', '#d6467a', '#7b4fd6'] };
 
 // Welke viering is nu aan de beurt? Geeft null buiten de periodes.
 function activeCelebration(now = new Date()) {
@@ -93,7 +100,8 @@ function drawFlame(ctx, x, y, t) {
 function createDock(theme, burnSeconds, onIgnite) {
   const dock = document.createElement('div');
   dock.className = `fw-dock fw-${theme}`;
-  dock.innerHTML = '<p class="fw-hint">Steek de lont aan</p><canvas tabindex="0" role="button" aria-label="Steek de lont van het vuurwerk aan"></canvas>';
+  dock.innerHTML = '<div class="fw-veil"></div><p class="fw-hint">Steek de lont aan</p><canvas tabindex="0" role="button" aria-label="Steek de lont van het vuurwerk aan"></canvas>';
+  applyVeil(dock.querySelector('.fw-veil'), SOLID, FADE);
   document.body.appendChild(dock);
   document.body.classList.add('has-fw-dock');
 
@@ -104,6 +112,9 @@ function createDock(theme, burnSeconds, onIgnite) {
   let height = 0;
   let path = [];
   let burn = -1;   // -1 = nog niet aangestoken, 0..1 = brandt
+  let launched = false;
+  let waitTimer = null;
+  let almostTimer = null;
   let pointer = null;
   let sparks = [];
   let alive = true;
@@ -128,20 +139,6 @@ function createDock(theme, burnSeconds, onIgnite) {
     });
   }
 
-  function rocket(x, base, tall, color) {
-    ctx.fillStyle = '#b98a55';
-    ctx.fillRect(x - 1.5, base - tall * 0.4, 3, tall * 0.55);
-    ctx.fillStyle = color;
-    ctx.fillRect(x - 10, base - tall, 20, tall * 0.65);
-    ctx.fillStyle = '#ffd166';
-    for (let y = base - tall + 10; y < base - tall * 0.4; y += 14) ctx.fillRect(x - 10, y, 20, 4);
-    ctx.beginPath();
-    ctx.moveTo(x - 13, base - tall);
-    ctx.lineTo(x, base - tall - 20);
-    ctx.lineTo(x + 13, base - tall);
-    ctx.fill();
-  }
-
   const stroke = (points, color, lineWidth) => {
     if (points.length < 2) return;
     ctx.strokeStyle = color;
@@ -151,10 +148,25 @@ function createDock(theme, burnSeconds, onIgnite) {
     ctx.stroke();
   };
 
+  // De drie pijlen; het middelste wordt als laatste (bovenop) getekend
+  const rockets = (x, bottom) => [
+    { x: x - 19, base: bottom - 16, tall: 66, color: PIECES[theme][0] },
+    { x: x + 19, base: bottom - 16, tall: 60, color: PIECES[theme][2] },
+    { x, base: bottom - 14, tall: 84, color: PIECES[theme][1] },
+  ];
+
   function ignite() {
     if (burn >= 0) return;
     burn = 0;
     hint.textContent = 'Daar gaat-ie…';
+    waitTimer = setTimeout(() => {
+      if (alive) {
+        hint.textContent = 'Nog even wachten...';
+        almostTimer = setTimeout(() => {
+          if (alive) hint.textContent = 'Bijna...';
+        }, 1500);
+      }
+    }, 2000);
   }
 
   function track(event) {
@@ -191,8 +203,8 @@ function createDock(theme, burnSeconds, onIgnite) {
       ctx.beginPath();
       ctx.arc(tip.x, tip.y, 11 + Math.sin(t * 4) * 3, 0, 7);
       ctx.stroke();
-    } else {
-      burn += dt / burnSeconds;
+    } else if (!launched) {
+      burn = Math.min(1, burn + dt / burnSeconds);
       for (let i = 0; i < 3; i += 1) {
         sparks.push({ x: tip.x, y: tip.y, vx: rand(-90, 90), vy: rand(-130, 30), life: 1 });
       }
@@ -201,10 +213,7 @@ function createDock(theme, burnSeconds, onIgnite) {
 
     const end = path[path.length - 1];
     const shake = burn > 0.85 ? rand(-1.2, 1.2) : 0;
-    const colors = theme === 'chinese' ? ['#e5383b', '#c1121f', '#e5383b'] : ['#5b6ee1', '#d6467a', '#7b4fd6'];
-    rocket(end.x - 19 + shake, height - 16, 66, colors[0]);
-    rocket(end.x + 19 + shake, height - 16, 60, colors[2]);
-    rocket(end.x + shake, height - 14, 84, colors[1]);
+    if (!launched) rockets(end.x + shake, height).forEach((r) => drawRocket(ctx, r));
 
     sparks = sparks.filter((s) => {
       s.vy += 260 * dt;
@@ -217,14 +226,17 @@ function createDock(theme, burnSeconds, onIgnite) {
       return true;
     });
 
-    if (pointer) drawFlame(ctx, pointer.x, pointer.y, t);
+    if (pointer && !launched) drawFlame(ctx, pointer.x, pointer.y, t);
 
-    if (burn >= 1) {
+    if (burn >= 1 && !launched) {
+      launched = true;
+      burn = 1;
       const box = canvas.getBoundingClientRect();
-      const x = box.left + path[path.length - 1].x;
-      destroy();
-      onIgnite([-19, 0, 19].map((dx) => ({ x: x + dx, y: box.bottom - 70 })));
-      return;
+      const [left, right, middle] = rockets(box.left + path[path.length - 1].x, box.bottom);
+      // De balk blijft even boven de nieuwe lucht liggen en vervaagt
+      dock.classList.add('is-leaving');
+      setTimeout(destroy, 900);
+      onIgnite([left, middle, right]);
     }
     requestAnimationFrame(frame);
   }
@@ -232,9 +244,11 @@ function createDock(theme, burnSeconds, onIgnite) {
   const observer = new ResizeObserver(layout);
   function destroy() {
     alive = false;
+    clearTimeout(waitTimer);
+    clearTimeout(almostTimer);
     observer.disconnect();
     dock.remove();
-    document.body.classList.remove('has-fw-dock');
+    if (!document.querySelector('.fw-dock')) document.body.classList.remove('has-fw-dock');
   }
 
   layout();
@@ -259,6 +273,7 @@ export async function initFireworksGreeting() {
     document.removeEventListener('keydown', onEscape);
     document.body.classList.remove('fw-lock');
     slot.hidden = true;
+    document.querySelector('.fw-dock')?.remove();
     createDock(party.theme, burnSeconds, show);
   }
 
@@ -276,12 +291,35 @@ export async function initFireworksGreeting() {
     if (event.key === 'Escape') minimise();
   }
 
+  // Laat de kleur van de balk vloeiend over het hele scherm trekken
+  function riseSky(target, sky, glow) {
+    const start = performance.now();
+    const step = (now) => {
+      if (target !== stage || !target.isConnected) return;
+      const k = target.classList.contains('is-full') ? smooth((now - start) / SKY_TIME) : 1;
+      if (k < 1) {
+        applyVeil(sky, SOLID + (window.innerHeight - SOLID) * k, FADE);
+        glow.style.opacity = k;
+        requestAnimationFrame(step);
+        return;
+      }
+      sky.style.maskImage = 'none';
+      sky.style.webkitMaskImage = 'none';
+      glow.style.opacity = 1;
+      // Pas nu de scrollbalk weg, zodat de pagina niet verspringt
+      if (target.classList.contains('is-full')) document.body.classList.add('fw-lock');
+    };
+    requestAnimationFrame(step);
+  }
+
   function show(launchPoints) {
     stage = document.createElement('div');
     stage.className = `fw-stage fw-${party.theme} is-full`;
     // De nachtlucht die van onderaf over het scherm waait
     const sky = document.createElement('div');
     sky.className = 'fw-sky';
+    sky.innerHTML = '<div class="fw-glow"></div>';
+    const glow = sky.firstChild;
     const back = document.createElement('canvas');
     const front = document.createElement('canvas');
     [back, front].forEach((c) => c.setAttribute('aria-hidden', 'true'));
@@ -299,8 +337,9 @@ export async function initFireworksGreeting() {
     actions.append(button('Nog een keer', 'fw-replay', reset), button('Naar de site', 'fw-close', minimise), sound);
 
     stage.append(sky, back, front, live, actions);
+    applyVeil(sky, SOLID, FADE); // eerste beeld = precies het verloop van de balk
     document.body.appendChild(stage);
-    document.body.classList.add('fw-lock');
+    riseSky(stage, sky, glow);
     document.addEventListener('keydown', onEscape);
 
     scene = createScene({

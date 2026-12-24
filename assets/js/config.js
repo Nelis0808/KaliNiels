@@ -890,14 +890,7 @@ export const siteConfig = {
       { id: 'na', label: 'Alcoholvrij', emoji: '🍃', row: 1 },
     ],
     groups: [
-      { id: 'method', label: 'Methode', emoji: '🥄', options: [
-        { id: 'shake', label: 'Shaken' }, { id: 'stir', label: 'Roeren' }, { id: 'build', label: 'Bouwen in het glas' },
-        { id: 'blend', label: 'Blenden' }, { id: 'muddle', label: 'Muddelen' }, { id: 'layer', label: 'Lagen' },
-      ] },
-      { id: 'glass', label: 'Glas', emoji: '🥂', options: [
-        { id: 'coupe', label: 'Coupe / cocktailglas' }, { id: 'rocks', label: 'Rocks / tumbler' }, { id: 'highball', label: 'Highball' },
-        { id: 'wine', label: 'Wijn / champagne' }, { id: 'shot', label: 'Shotglas' }, { id: 'other', label: 'Overig glas' },
-      ] },
+      { id: 'popular', label: 'Populair', emoji: '⭐', options: [{ id: 'popular', label: 'Populair (volgens 24cocktails)' }] },
       { id: 'category', label: 'Categorie', emoji: '🏷️', options: [
         { id: 'classic', label: 'Klassiekers' }, { id: 'aperitivo', label: 'Aperitivo' }, { id: 'sour', label: 'Sours' },
         { id: 'long', label: 'Longdrinks' }, { id: 'sparkling', label: 'Bruisend' }, { id: 'tiki', label: 'Tiki' },
@@ -906,6 +899,14 @@ export const siteConfig = {
         { id: 'beer', label: 'Bier' }, { id: 'wine', label: 'Wijn' }, { id: 'summer', label: 'Zomer' }, { id: 'winter', label: 'Winter' },
         { id: 'sweet', label: 'Zoet' }, { id: 'strong', label: 'Sterk' }, { id: 'low_abv', label: 'Laag alcohol' },
         { id: 'non_alcoholic', label: 'Alcoholvrij' }, { id: 'quick', label: 'Snel' },
+      ] },
+      { id: 'glass', label: 'Glas', emoji: '🥂', options: [
+        { id: 'coupe', label: 'Coupe / cocktailglas' }, { id: 'rocks', label: 'Rocks / tumbler' }, { id: 'highball', label: 'Highball' },
+        { id: 'wine', label: 'Wijn / champagne' }, { id: 'shot', label: 'Shotglas' }, { id: 'other', label: 'Overig glas' },
+      ] },
+      { id: 'method', label: 'Methode', emoji: '🥄', options: [
+        { id: 'shake', label: 'Shaken' }, { id: 'stir', label: 'Roeren' }, { id: 'build', label: 'Bouwen in het glas' },
+        { id: 'blend', label: 'Blenden' }, { id: 'muddle', label: 'Muddelen' }, { id: 'layer', label: 'Lagen' },
       ] },
       { id: 'family', label: 'Familie', emoji: '🧬', options: [
         { id: 'martini', label: 'Martini' }, { id: 'sour', label: 'Sour' }, { id: 'highball', label: 'Highball' }, { id: 'collins', label: 'Collins' },

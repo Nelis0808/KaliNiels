@@ -2,7 +2,7 @@
     OUD EN NIEUW + CHINEES NIEUWJAAR (index.html)
     ============================================================= */
 
-body.has-fw-dock { padding-bottom: 180px; }
+body.has-fw-dock { padding-bottom: 230px; }
 body.has-fw-dock #backToTop { bottom: 196px; }
 body.fw-lock { overflow: hidden; }
 
@@ -12,16 +12,31 @@ body.fw-lock { overflow: hidden; }
   inset: auto 0 0 0;
   height: 180px;
   z-index: var(--z-lightbox);
-  background: linear-gradient(to top, #0a1030 78%, rgba(10, 16, 48, 0));
   user-select: none;
   -webkit-user-select: none;
 }
-.fw-dock.fw-chinese { background: linear-gradient(to top, #2a0509 78%, rgba(42, 5, 9, 0)); }
+.fw-dock { --base: #0a1030; }
+.fw-dock.fw-chinese { --base: #2a0509; }
+/* Kleurverloop loopt ver boven de balk door en vangt geen klikken */
+.fw-veil {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 426px;
+  background: var(--base);
+  pointer-events: none;
+  z-index: -1;
+}
+/* Na het aansteken neemt de lucht het verloop over */
+.fw-dock.is-leaving { z-index: calc(var(--z-lightbox) + 2); pointer-events: none; }
+.fw-dock.is-leaving canvas { pointer-events: none; }
+.fw-dock.is-leaving .fw-veil { display: none; }
+.fw-dock.is-leaving canvas,
+.fw-dock.is-leaving .fw-hint { opacity: 0; transition: opacity .8s ease; }
 .fw-dock canvas { width: 100%; height: 100%; display: block; cursor: none; touch-action: none; }
 .fw-dock canvas:focus-visible { outline: 2px solid #ffd166; outline-offset: -4px; }
 .fw-hint {
   position: absolute;
-  inset: 38px 0 auto;
+  inset: 88px 0 auto;
   margin: 0 auto;
   max-width: none;
   text-align: center;
@@ -31,15 +46,16 @@ body.fw-lock { overflow: hidden; }
 }
 
 /* De scène: eerst schermvullend, daarna eventueel in de pagina.
-   De kleuren sluiten aan op de onderbalk. */
+   De lucht begint in exact de kleur van de onderbalk. */
 .fw-stage {
+  --base: #0a1030;
   --sky: linear-gradient(to top, #0a1030 0, #111a4a 30%, #04061a 100%);
   position: relative;
   height: 36rem;
   overflow: hidden;
   border-radius: var(--radius-lg);
 }
-.fw-stage.fw-chinese { --sky: linear-gradient(to top, #2a0509 0, #4a0a12 32%, #120205 100%); }
+.fw-stage.fw-chinese { --base: #2a0509; --sky: linear-gradient(to top, #2a0509 0, #4a0a12 32%, #120205 100%); }
 .fw-stage.is-full {
   position: fixed;
   inset: 0;
@@ -47,14 +63,9 @@ body.fw-lock { overflow: hidden; }
   border-radius: 0;
   z-index: calc(var(--z-lightbox) + 1);
 }
-.fw-sky { position: absolute; inset: 0; background: var(--sky); }
-/* Zachte voorrand die van de onderbalk tot helemaal boven waait */
-.is-full .fw-sky {
-  top: -45vh;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 45vh);
-  mask-image: linear-gradient(to bottom, transparent, #000 45vh);
-  animation: fw-waft 2.2s cubic-bezier(.45, .05, .35, 1) both;
-}
+.fw-sky { position: absolute; inset: 0; background: var(--base); }
+.fw-glow { position: absolute; inset: 0; background: var(--sky); }
+.fw-stage.is-full .fw-actions { animation: fw-appear 1.2s ease 1.8s both; }
 .fw-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #fireworksGreeting { margin: var(--space-4) auto var(--space-6); max-width: 46rem; }
 #fireworksGreeting[hidden] { display: none; }
@@ -117,9 +128,4 @@ body.fw-lock { overflow: hidden; }
 .fw-stage.is-full:not(.has-message) .fw-replay { display: none; }
 .fw-stage:not(.is-full) .fw-close { display: none; }
 
-/* begint precies op de hoogte van de onderbalk (180px) */
-@keyframes fw-waft { from { transform: translateY(calc(100% - 45vh - 180px)); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .is-full .fw-sky { animation: none; }
-}
+@keyframes fw-appear { from { opacity: 0; } }

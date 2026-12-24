@@ -65,7 +65,7 @@ export function initCocktails() {
     status: $('ctStatus'), results: $('ctResults'), loadMore: $('ctLoadMore'),
     overlay: $('ctOverlay'), modalClose: $('ctModalClose'), loading: $('ctModalLoading'), content: $('ctModalContent'), error: $('ctModalError'),
     gallery: $('ctGallery'), track: $('ctGalleryTrack'), prev: $('ctGalleryPrev'), next: $('ctGalleryNext'), galleryLabel: $('ctGalleryLabel'), dots: $('ctGalleryDots'),
-    title: $('ctModalTitle'), stars: $('ctModalStars'), ratingText: $('ctModalRatingText'), modalFav: $('ctModalFavorite'),
+    title: $('ctModalTitle'), stars: $('ctModalStars'), modalFav: $('ctModalFavorite'),
     meta: $('ctModalMeta'), description: $('ctModalDescription'), story: $('ctModalStory'), facts: $('ctFacts'),
     glasses: $('ctModalGlasses'), minus: $('ctGlassesMinus'), plus: $('ctGlassesPlus'), modalSurprise: $('ctModalSurprise'),
     ingredients: $('ctModalIngredients'), steps: $('ctModalSteps'), tipsSection: $('ctTipsSection'), tips: $('ctModalTips'),
@@ -144,7 +144,9 @@ export function initCocktails() {
 
   // ---------------------------------------------------------------- opbouw van de filters
   function buildGroupDefs() {
-    (cfg.groups || []).forEach((g) => groupDefs.push({ ...g, options: (g.options || []).map((o) => ({ ...o })) }));
+    const hasPopular = entries.some((e) => e.p);
+    if (!hasPopular) { const opt = el.sort.querySelector('option[value="popular"]'); if (opt) opt.remove(); }
+    (cfg.groups || []).filter((g) => g.id !== 'popular' || hasPopular).forEach((g) => groupDefs.push({ ...g, options: (g.options || []).map((o) => ({ ...o })) }));
     groupDefs.push({ id: 'letter', label: 'Beginletter', emoji: '🔤', options: LETTER_OPTIONS.map((l) => ({ id: l, label: l })) });
     // waarden die wel in de data zitten maar niet in config.js: achteraan toevoegen
     groupDefs.forEach((g) => {
@@ -214,8 +216,8 @@ export function initCocktails() {
     const rowOne = baseTabsDef.filter((t) => t.row === 1);
     const rowTwo = baseTabsDef.filter((t) => t.row !== 1);
     el.tabsMain.innerHTML = [
-      tab('all', 'Alles', '', total, !favOn && filters.base === 'all'),
       `<button type="button" class="rpt-tab ct-tab" data-fav-tab="1" aria-pressed="${favOn}">❤️ Favorieten <span class="ct-tab-count">${favSet.size.toLocaleString('nl-NL')}</span></button>`,
+      tab('all', 'Alles', '', total, !favOn && filters.base === 'all'),
       ...rowOne.map(spirit),
     ].join('');
     el.tabs.innerHTML = rowTwo.map(spirit).join('');
@@ -323,12 +325,41 @@ export function initCocktails() {
     el.loadMore.textContent = `Meer laden (nog ${rest.toLocaleString('nl-NL')})`;
   }
 
+  // "Bedoeld u": dichtstbijzijnde cocktailnaam of woord (alleen cocktails die de overige filters wel halen)
+  function editDistance(a, b) {
+    const m = a.length; const n = b.length;
+    let prev = Array.from({ length: n + 1 }, (_, j) => j);
+    for (let i = 1; i <= m; i += 1) {
+      const cur = [i];
+      for (let j = 1; j <= n; j += 1) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[n];
+  }
+  function suggestFor(q) {
+    const query = D.normalizeText(q || '').trim();
+    if (query.length < 2) return '';
+    const pool = entries.filter((e) => D.matchesFilters(e, D.withQueryWords({ ...filters, q: '' }), ctx));
+    let best = ''; let bestScore = Infinity;
+    const limit = Math.max(1, Math.floor(query.length / 3));
+    for (const e of pool) {
+      const cands = [[e.nameNorm, e.name]];
+      e.nameNorm.split(/\s+/).forEach((w, i) => { if (w.length > 2) cands.push([w, e.name.split(/\s+/)[i] || w]); });
+      for (const [norm, label] of cands) {
+        const d = Math.min(editDistance(query, norm), norm.startsWith(query.slice(0, 3)) ? editDistance(query, norm.slice(0, query.length)) + 1 : Infinity);
+        if (d <= limit && d < bestScore) { bestScore = d; best = label; }
+      }
+    }
+    return best;
+  }
+
   function renderResults({ keepScroll = false } = {}) {
     results = D.applyFilters(entries, filters, ctx);
     shown = 0;
     el.results.innerHTML = '';
     if (!results.length) {
-      el.results.innerHTML = `<div class="ct-empty"><p>Geen cocktails gevonden met deze filters.</p><button type="button" class="btn btn-outline btn-sm" data-action="reset">↺ Reset filters</button></div>`;
+      const hint = suggestFor(filters.q);
+      el.results.innerHTML = `<div class="ct-empty"><p>Geen cocktails gevonden met deze filters.</p>${hint ? `<p class="ct-suggest">Bedoeld u: <button type="button" class="ct-suggest-btn" data-suggest="${escapeHtml(hint)}">${escapeHtml(hint)}</button>?</p>` : ''}<button type="button" class="btn btn-outline btn-sm" data-action="reset">↺ Reset filters</button></div>`;
       el.loadMore.classList.add('hidden');
     } else {
       appendCards();
@@ -407,7 +438,6 @@ export function initCocktails() {
     if (!modal.id) return;
     const current = ratings.get(modal.id) || 0;
     el.stars.innerHTML = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="ct-star${n <= current ? ' is-on' : ''}" role="radio" data-star="${n}" aria-checked="${n === current}" aria-label="${n} ${n === 1 ? 'ster' : 'sterren'}">${n <= current ? '★' : '☆'}</button>`).join('');
-    el.ratingText.textContent = current ? `${current} van 5` : 'Nog geen rating';
   }
 
   // ---------------------------------------------------------------- uitgebreide weergave
@@ -439,8 +469,12 @@ export function initCocktails() {
   function stepSlide(i) { return modal.slides.findIndex((s) => s.imgIndex === i); }
 
   function buildSlides(detail, entry) {
-    let imgs = (detail.images || []).map(safeHttps).filter(Boolean);
-    const finished = safeHttps(detail.finished) || imgs[imgs.length - 1] || safeHttps(D.imageUrlFor(entry));
+    // Zelfde foto in een andere maat/indeling (-320, .avif) of dubbel opgeslagen telt maar één keer
+    const canon = (u) => u.toLowerCase().replace(/-\d{3,4}(?=\.[a-z0-9]+$)/, '').replace(/\.(?:avif|webp|jpeg)$/, '.jpg');
+    const seen = new Set();
+    let imgs = (detail.images || []).map(safeHttps).filter(Boolean).filter((u) => { const k = canon(u); if (seen.has(k)) return false; seen.add(k); return true; });
+    const finishedRaw = safeHttps(detail.finished);
+    const finished = (finishedRaw && imgs.find((u) => canon(u) === canon(finishedRaw))) || imgs[imgs.length - 1] || safeHttps(D.imageUrlFor(entry));
     if (!imgs.length) imgs = [finished];
     const finishedIdx = imgs.indexOf(finished) >= 0 ? imgs.indexOf(finished) : imgs.length - 1;
     modal.startSlide = finishedIdx; // opent op de afgewerkte drink
@@ -531,6 +565,7 @@ export function initCocktails() {
     renderRelated(detail);
     el.loading.classList.add('hidden');
     el.error.classList.add('hidden');
+    el.overlay.querySelector('.ct-modal-card').classList.remove('is-pending');
     el.content.classList.remove('hidden');
     el.modalSurprise.classList.toggle('hidden', !modal.viaSurprise);
     showStartSlide();
@@ -550,6 +585,7 @@ export function initCocktails() {
     el.content.classList.add('hidden');
     el.error.classList.add('hidden');
     el.loading.classList.remove('hidden');
+    el.overlay.querySelector('.ct-modal-card').classList.add('is-pending');
     el.overlay.scrollTop = 0;
     if (push) { if (wasOpen) writeHash(false); else writeHash(true); }
     if (!wasOpen) el.modalClose.focus({ preventScroll: true });
@@ -738,6 +774,23 @@ export function initCocktails() {
       if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
       else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
     }
+  });
+  // pijltjestoetsen wisselen de foto zodra de popup open is (behalve tijdens het typen)
+  document.addEventListener('keydown', (ev) => {
+    if (!modal.id || ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    const t = ev.target;
+    if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return;
+    if (!modal.slides || modal.slides.length < 2 || el.content.classList.contains('hidden')) return;
+    ev.preventDefault();
+    goToSlide(currentSlide() + (ev.key === 'ArrowRight' ? 1 : -1));
+  });
+  el.results.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-suggest]');
+    if (!b) return;
+    filters.q = b.dataset.suggest;
+    if (el.search) el.search.value = filters.q;
+    refresh();
   });
   el.modalFav.addEventListener('click', () => { if (modal.id) toggleFavorite(modal.id); });
   el.stars.addEventListener('click', (ev) => {

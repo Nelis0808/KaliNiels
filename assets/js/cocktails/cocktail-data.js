@@ -200,6 +200,7 @@ export function scaleStepText(text, factor = 1) {
 
 /** De groepen uit het "Meer filters"-paneel. `values(entry)` geeft de waarden van die cocktail in deze groep. */
 export const FILTER_GROUPS = {
+  popular:     (e) => (e.p ? ['popular'] : []),
   method:      (e) => (e.m ? [e.m] : []),
   glass:       (e) => (e.glassGroup ? [e.glassGroup] : []),
   category:    (e) => e.c || [],
@@ -299,6 +300,7 @@ export function withQueryWords(filters) {
 }
 
 export const SORTS = {
+  popular: (a, b) => (a.p || 9999) - (b.p || 9999) || SORTS.name(a, b),
   name:    (a, b) => a.nameNorm.localeCompare(b.nameNorm, 'en') || a.id.localeCompare(b.id),
   nameDesc: (a, b) => b.nameNorm.localeCompare(a.nameNorm, 'en') || a.id.localeCompare(b.id),
   time:    (a, b) => a.time - b.time || SORTS.name(a, b),

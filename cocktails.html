@@ -78,10 +78,10 @@
           </div>
         </div>
 
-        <!-- 2. Alles + Favorieten / Overig / Alcoholvrij + Reset -->
+        <!-- 2. Favorieten (net als bij Recepten het eerste tabje) + Alles / Overig / Alcoholvrij + Reset -->
         <div class="ct-tab-row">
           <div id="ctTabsMain" class="rpt-tabs ct-tabs" role="group" aria-label="Selectie"></div>
-          <button type="button" id="ctReset" class="rpt-tab ct-reset" disabled>↺ Reset filters</button>
+          <button type="button" id="ctReset" class="btn btn-outline ct-reset" disabled>↺ Reset filters</button>
         </div>
 
         <!-- 3. Basisspirit als horizontale knoppen -->
@@ -108,6 +108,7 @@
         <div id="ctSortRow" class="rpt-sort-row ct-sort-row">
           <label for="ctSort">↕️ Sorteren</label>
           <select id="ctSort">
+            <option value="popular">Populairste eerst</option>
             <option value="name">Naam (A–Z)</option>
             <option value="nameDesc">Naam (Z–A)</option>
             <option value="rating">Hoogste rating</option>
@@ -169,7 +170,6 @@
               <!-- Rating bovenaan + hartje -->
               <div class="ct-rating-row">
                 <div id="ctModalStars" class="ct-stars" role="radiogroup" aria-label="Rating"></div>
-                <span id="ctModalRatingText" class="ct-rating-text"></span>
                 <button type="button" id="ctModalFavorite" class="rpt-favorite-btn" aria-pressed="false" aria-label="Toevoegen aan favorieten"></button>
               </div>
 

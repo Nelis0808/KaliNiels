@@ -206,6 +206,16 @@
       const tag = String(node.tagName).toUpperCase();
       if (SKIP_TAGS.has(tag)) return;
       if (node.hasAttribute && (node.hasAttribute('hidden') || node.getAttribute('aria-hidden') === 'true')) return;
+      const cls = (node.getAttribute && node.getAttribute('class')) || '';
+      // Knoppen-/hulpblokken van de site ("Scale this recipe", "Calculate alcohol content", ...) horen nergens bij.
+      if (/(?:^|\s)(?:noprint|recipe-actions)(?:\s|$)/.test(cls)) return;
+      // Het korte verhaaltje ("Italian Bitters: gin, Campari, and vermouth") is geen bereidingsstap.
+      if (/(?:^|\s)story(?:\s|$)/.test(cls) && !/^H[1-6]$/.test(tag)) {
+        flush();
+        const text = cleanText(node.textContent);
+        if (text) tokens.push({ type: 'line', text, li: false, links: [], storyEl: true });
+        return;
+      }
       if (/^H[1-6]$/.test(tag)) {
         flush();
         const text = cleanText(node.textContent);
@@ -238,7 +248,9 @@
   function buildSections(tokens) {
     const sections = [{ key: 'preamble', title: '', level: 0, tokens: [] }];
     let cur = sections[0];
+    sections.storyEls = [];
     for (const t of tokens) {
+      if (t.storyEl) { sections.storyEls.push(t.text); continue; }
       if (t.type !== 'h') { cur.tokens.push(t); continue; }
       const key = sectionKey(t.text);
       if (!key && cur.level && t.level > cur.level && cur.key !== 'preamble') {
@@ -431,7 +443,7 @@
 
   // ---- Afbeeldingen ------------------------------------------------------------
   const IMAGE_EXT_RE = /\.(?:jpe?g|png|webp|avif)(?:[?#].*)?$/i;
-  const IMAGE_SKIP_RE = /(?:^|[/_.-])(?:pins?_ai|icons?|logo|sprites?|avatars?|flags?|badges?|social|favicon|placeholder|banner|ads?)(?:[/_.-]|$)/i;
+  const IMAGE_SKIP_RE = /(?:^|[/_.-])(?:pins?_ai|printables?|posters?|icons?|logo|sprites?|avatars?|flags?|badges?|social|favicon|placeholder|banner|ads?)(?:[/_.-]|$)/i;
 
   function largestFromSrcset(srcset) {
     let best = null;
@@ -473,12 +485,12 @@
     });
     const fromSwaps = dedupe(swaps);
     if (fromSwaps.length > list.length) list = fromSwaps; // de miniaturen kunnen er meer hebben dan de slideshow
-    return list.slice(0, 4);
+    return list.slice(0, 12); // een cocktail met 5 bereidingsstappen heeft 5 foto's
   }
 
   function collectImages(doc, slug, pageUrl) {
     const buttons = imagesFromPhotoButtons(doc, pageUrl);
-    if (buttons.length >= 2) return { images: buttons, finished: buttons[buttons.length - 1] };
+    if (buttons.length >= 1) return { images: buttons, finished: buttons[buttons.length - 1] };
     const candidates = [];
     const seen = new Set();
     const push = (raw, kind, inContent) => {
@@ -507,6 +519,28 @@
     doc.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"], link[rel="preload"][as="image"]').forEach((el) => push(el.getAttribute('content') || el.getAttribute('href'), 'meta', false));
 
     const slugForms = [slug, slug.replace(/_/g, '-'), slug.replace(/_/g, '')].map((s) => s.toLowerCase());
+    // Vaste opbouw van de site: stapfoto's in /steps2/<naam>-<n>.jpg, de afgewerkte drink in /photo_web/<naam>.jpg.
+    // (De <img> kan een kleine of AVIF-versie zijn: -320/-480/-640; die rekenen we terug naar de gewone .jpg.)
+    {
+      const has = (c, re) => re.test(c.path);
+      const steps = new Map();
+      candidates.filter((c) => has(c, /\/steps2\//) && /\.jpe?g$/i.test(c.path)).forEach((c) => {
+        const m = c.path.match(/-(\d{1,2})\.[a-z0-9]+$/i);
+        if (m && !steps.has(Number(m[1]))) steps.set(Number(m[1]), c.url);
+      });
+      const finals = candidates.filter((c) => has(c, /\/photo_web\//) && slugForms.some((f) => decodeURIComponent(c.path).toLowerCase().includes(f)));
+      let finishedUrl = '';
+      if (finals.length) {
+        const f = finals.find((c) => /\/photo_web\/[^/]+\.jpe?g$/i.test(c.path) && !/-\d{3,4}\.[a-z0-9]+$/i.test(c.path)) || finals[0];
+        finishedUrl = new URL(f.url);
+        finishedUrl.pathname = finishedUrl.pathname.replace(/-\d{3,4}(?=\.[a-z0-9]+$)/i, '').replace(/\.(?:avif|webp)$/i, '.jpg');
+        finishedUrl = finishedUrl.href;
+      }
+      if (steps.size) {
+        const images = [...Array.from(steps.keys()).sort((a, b) => a - b).map((k) => steps.get(k)), ...(finishedUrl ? [finishedUrl] : [])].slice(0, 12);
+        return { images, finished: finishedUrl || images[images.length - 1] };
+      }
+    }
     const mentionsSlug = (c) => { const p = decodeURIComponent(c.path).toLowerCase(); return slugForms.some((s) => p.includes(s)); };
     let pool = candidates.filter(mentionsSlug);
     if (!pool.length) pool = candidates.filter((c) => c.inContent && c.kind !== 'meta');
@@ -565,11 +599,17 @@
     const imgs = collectImages(doc, slug, pageUrl);
     const description = (metaContent(doc, 'meta[name="description"]') || metaContent(doc, 'meta[property="og:description"]')).slice(0, 600);
     const storyLines = linesOf(sectionOf(sections, 'story')).map((t) => t.text);
-    const story = cleanText(storyLines.join(' ')).slice(0, 1200);
+    const story = cleanText((sections.storyEls && sections.storyEls.length ? sections.storyEls : storyLines).join(' ')).slice(0, 1200);
     const tips = parseTips(sectionOf(sections, 'tips'));
     const variations = parseVariations(sectionOf(sections, 'variations'));
     const related = parseRelated(sections, slug);
     const abvMatch = (facts.abv || '').match(/(\d+(?:[.,]\d+)?)\s*%/);
+    // "Popular"-blok op de pagina: welke cocktails de site zelf als populair toont
+    const popular = [];
+    sections.filter((sec) => /^popular\b/i.test(sec.title || '')).forEach((sec) => sec.tokens.forEach((t) => (t.links || []).forEach((l) => {
+      const sl = slugFromHref(l.href);
+      if (sl && sl !== slug && !popular.includes(sl)) popular.push(sl);
+    })));
 
     const detail = {
       id: slug,
@@ -594,7 +634,7 @@
       method: Boolean(facts.method), glass: Boolean(facts.glass), tips: tips.length, variations: variations.length,
       related: related.length, story: Boolean(story), sections: sections.map((s) => s.key).filter((k) => k !== 'preamble'),
     };
-    return { detail, quality };
+    return { detail, quality, popular };
   }
 
   // ---- Lijstpagina's (catalogus en filterpagina's) -------------------------------------
@@ -852,6 +892,7 @@
   let problem = '';
   let catalog = {};      // id -> { id, n, a, b }
   let catalogOrder = [];
+  let popularCounts = {}; // cocktail -> hoe vaak de site hem in een "Popular"-blok toont
   const facetMap = {};   // group -> id -> [values]
   FACET_GROUPS.forEach((g) => { facetMap[g] = {}; });
   const stats = { noIngredients: 0, noSteps: 0, fewImages: 0, onlyFinished: 0, withSteps: 0, noMethod: 0 };
@@ -899,20 +940,23 @@
   // adres wel vast: /steps2/<naam>-1..3.jpg en /photo_web/<naam>.jpg. We controleren met een lichte HEAD-aanvraag
   // welke bestaan en nemen alleen die mee.
   async function completeImages(detail, slug) {
-    if (detail.images.length >= 4 || stopRequested) return false;
+    if (stopRequested || detail.images.some((u) => /\/steps2\//.test(u))) return false; // stapfoto's stonden al op de pagina
     const hy = slug.replace(/_/g, '-');
     const names = Array.from(new Set([hy, slug]));
     const exists = async (path) => {
       try { const r = await fetch(`${ORIGIN}${path}`, { method: 'HEAD', credentials: 'same-origin' }); return r.ok; } catch { return false; }
     };
-    // Eerst alleen stap 1 controleren (1 of 2 aanvragen). Bestaat die niet, dan heeft deze cocktail geen stapfoto's.
+    // Eerst alleen stap 1 (1 of 2 aanvragen). Bestaat die niet, dan heeft deze cocktail geen stapfoto's.
     let base = '';
     for (const name of names) { if (await exists(`/steps2/${name}-1.jpg`)) { base = name; break; } }
     if (!base) return false;
     const found = [`${ORIGIN}/steps2/${base}-1.jpg`];
-    for (let n = 2; n <= 3; n += 1) if (await exists(`/steps2/${base}-${n}.jpg`)) found.push(`${ORIGIN}/steps2/${base}-${n}.jpg`);
+    for (let n = 2; n <= 11; n += 1) { // zoveel stappen als er zijn (bv. 5 bij een Margarita), stoppen bij de eerste die ontbreekt
+      if (!(await exists(`/steps2/${base}-${n}.jpg`))) break;
+      found.push(`${ORIGIN}/steps2/${base}-${n}.jpg`);
+    }
     const finished = detail.finished || '';
-    const images = [...found, ...(finished ? [finished] : [])].slice(0, 4);
+    const images = [...found, ...(finished && !found.includes(finished) ? [finished] : [])];
     if (images.length <= detail.images.length) return false;
     detail.images = images;
     detail.finished = finished || images[images.length - 1];
@@ -956,6 +1000,7 @@
 
     // ---- Fase 1: catalogus
     catalog = (await kvGet('catalog')) || {};
+    popularCounts = (await kvGet('popular')) || {};
     let catalogNext = (await kvGet('catalogNext')) || `${ORIGIN}/catalog`;
     let catalogDone = Boolean(await kvGet('catalogDone'));
     let discovered = (await kvGet('facetValues')) || null;
@@ -1037,6 +1082,8 @@
       if (html) {
         const parsed = parseCocktailDocument(parseHtml(html), id, url, { name: catalog[id] && catalog[id].n });
         if (await completeImages(parsed.detail, id)) parsed.quality.images = parsed.detail.images.length;
+        (parsed.popular || []).forEach((sl) => { popularCounts[sl] = (popularCounts[sl] || 0) + 1; });
+        if (done % 25 === 0) await kvPut('popular', popularCounts);
         countStats(parsed.quality);
         await kvPut(`detail:${id}`, parsed.detail);
         if (!probed && i + 1 >= OPTIONS.probeCount) {
@@ -1082,7 +1129,13 @@
     facetMap[group] = {};
     Object.entries(stored).forEach(([value, slugs]) => slugs.forEach((id) => { (facetMap[group][id] = facetMap[group][id] || []).push(value); }));
   }
+  await kvPut('popular', popularCounts);
   result.index = ids.map((id) => buildIndexEntry(id, catalog[id], result.details[id] || null, facetMap));
+  // Populair = wat de site zelf in zijn "Popular"-blokken toont, gerangschikt op hoe vaak (1 = populairst)
+  Object.entries(popularCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 100).forEach(([id], i) => {
+    const item = result.index.find((x) => x.id === id);
+    if (item) item.p = i + 1;
+  });
 
   const nDetails = Object.keys(result.details).length;
   if (OPTIONS.download) {

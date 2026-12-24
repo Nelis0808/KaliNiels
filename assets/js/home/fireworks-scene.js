@@ -6,7 +6,7 @@
 // knoppen wordt vuurwerk weggehouden.
 // =================================================================
 
-import { rand, pick, clamp, easeOut, light, streak, spark, updateSparks, glyphPoints } from './fireworks-fx.js';
+import { rand, pick, clamp, easeOut, light, streak, spark, updateSparks, glyphPoints, emojiStars, spread, drawRocket, smooth } from './fireworks-fx.js';
 import { drawDecor, drawDragon } from './chinese-decor.js';
 import { boom, whistle } from './fireworks-sound.js';
 
@@ -15,7 +15,7 @@ const PALETTE = {
   chinese: { bursts: ['#ff2d3d', '#ffc531', '#ff6a2b', '#ff3d7f', '#ffe27a'], digits: ['#ffc531', '#ff3341', '#ffc531'] },
 };
 
-const RISE = 1.0;    // eerst gaan de pijlen omhoog
+const RISE = 1.6;    // eerst gaan de pijlen omhoog
 const STEP = 1.35;   // seconden per aftelcijfer
 const FALL = 0.8;    // uiteenvallen van de 1
 const END = RISE + STEP * 3 + FALL;
@@ -31,7 +31,6 @@ export function createScene({ back, front, theme, animal, message, actions, laun
   let rockets = [];
   let sparks = [];
   let letterSparks = [];
-  let flashes = [];
   let events = [];
   let bursts = [];      // recente explosies, om ze te spreiden
   let time = 0;
@@ -98,8 +97,7 @@ export function createScene({ back, front, theme, animal, message, actions, laun
 
   // --- Explosies ---------------------------------------------------
   function heartBurst(x, y, size, color, big = false) {
-    boom();
-    flashes.push({ x, y, r: size * 1.5, color, life: 1 });
+    boom((x / width) * 2 - 1, big ? 1 : clamp(0.25 + size / 200));
     bursts.push({ x, y, size, time });
     bursts = bursts.filter((b) => time - b.time < 2);
     const tilt = rand(-0.18, 0.18);
@@ -110,8 +108,8 @@ export function createScene({ back, front, theme, animal, message, actions, laun
       vy: (px * Math.sin(tilt) + py * Math.cos(tilt)) * scale * drag * rand(0.96, 1.04),
       decay: rand(0.45, 0.62), ...extra,
     }));
-    const count = big ? 170 : Math.round(50 + size * 0.5);
-    const r = big ? 2.3 : Math.max(1.1, size / 55);
+    const count = big ? 130 : Math.round(34 + size * 0.45);
+    const r = big ? 2.1 : Math.max(1.1, size / 60);
     for (let i = 0; i < count; i += 1) {
       const t = (i / count) * Math.PI * 2;
       const px = Math.sin(t) ** 3;
@@ -119,16 +117,16 @@ export function createScene({ back, front, theme, animal, message, actions, laun
       add(px, py, size, color, r);
       if (i % 2 === 0) add(px, py, size * 0.62, big ? pick(colors.bursts) : '#fff0c2', r * 0.8);
     }
-    for (let i = 0; i < count * 0.6; i += 1) { // losse vonken alle kanten op
+    for (let i = 0; i < count * 0.35; i += 1) { // losse vonken alle kanten op
       const a = rand(0, 7);
       const reach = size * rand(0.15, 1.25);
       add(Math.cos(a), Math.sin(a), reach, Math.random() < 0.5 ? color : '#ffe7a3', 0.9, { decay: rand(0.6, 1.3), gravity: 70 });
     }
   }
 
-  function launch(from, to, onBurst, duration = rand(0.75, 1)) {
-    whistle();
-    rockets.push({ from, to, t: 0, duration, onBurst, bend: rand(-20, 20), px: from.x, py: from.y });
+  function launch(from, to, onBurst, duration = rand(0.75, 1), body = null) {
+    whistle((from.x / width) * 2 - 1);
+    rockets.push({ from, to, t: 0, duration, onBurst, body, bend: body ? 0 : rand(-20, 20) });
   }
 
   // Pijl vanaf de onderrand, zo recht mogelijk onder zijn doel
@@ -139,20 +137,42 @@ export function createScene({ back, front, theme, animal, message, actions, laun
     launch({ x: spot.x + rand(-25, 25), y: height + 10 }, spot, (x, y) => heartBurst(x, y, spot.size, color));
   }
 
+  // --- Vuurwerkster ------------------------------------------------
+  // Gekleurde gloed, witheet hart, hangende staart en knetterende vonkjes
+  function drawStar(s, x, y, r, color, alpha) {
+    if (alpha <= 0.02) return;
+    const glint = Math.sin(time * s.rate + s.phase);
+    const a = alpha * (0.72 + glint * 0.28);
+    s.trail = s.trail || [];
+    s.trail.push(x, y);
+    if (s.trail.length > 12) s.trail.splice(0, 2);
+    const t = s.trail;
+    streak(fg, t[0], t[1], x, y, r * 0.8, color, a * 0.4);
+    // staartje dat door de zwaartekracht naar beneden hangt
+    const drop = r * s.tail;
+    streak(fg, x, y, x + s.lean, y + drop, r * 0.75, color, a * 0.45);
+    streak(fg, x + s.lean, y + drop, x + s.lean * 2.2, y + drop * 2.1, r * 0.4, color, a * 0.18);
+    light(fg, x, y, r * (1 + glint * 0.18), color, a);
+    light(fg, x, y, r * 0.42, '#ffffff', a * 0.85);
+    if (Math.random() < 0.0012) light(fg, x + rand(-4, 4), y + rand(-4, 4), r * 1.9, '#ffffff', alpha);
+    if (Math.random() < 0.0022 && alpha > 0.5) {
+      sparks.push(spark({ x, y, vx: rand(-14, 14), vy: rand(0, 24), color, r: 0.8, decay: rand(0.8, 1.5), gravity: 80, drag: 1.4 }));
+    }
+  }
+  const starSeed = () => ({ phase: rand(0, 7), rate: rand(5, 13), tail: rand(2, 6), lean: rand(-1.5, 1.5), a: rand(0, 7), d: rand(0.3, 1), lag: rand(0, 0.16), jx: rand(-1, 1), jy: rand(-1, 1) });
+
   // --- Aftellen ----------------------------------------------------
-  const COUNT = 460;
+  const COUNT = 150;
   const digitSize = () => Math.min(width * 0.75, height * 0.46);
   const shapes = ['3', '2', '1'].map((digit) => {
-    const options = { font: '700 220px Fraunces, Georgia, serif', width: 240, height: 240 };
-    const edge = glyphPoints(digit, { ...options, step: 3, outline: true });
-    const fill = glyphPoints(digit, { ...options, step: 8 });
-    const all = [...edge, ...fill].sort((a, b) => Math.atan2(a.y - 120, a.x - 120) - Math.atan2(b.y - 120, b.x - 120));
+    const edge = glyphPoints(digit, { font: '700 220px Fraunces, Georgia, serif', width: 240, height: 240, step: 2, outline: true });
+    const even = spread(edge, 7).sort((a, b) => Math.atan2(a.y - 120, a.x - 120) - Math.atan2(b.y - 120, b.x - 120));
     return Array.from({ length: COUNT }, (_, i) => {
-      const p = all[Math.floor((i * all.length) / COUNT)];
-      return { x: (p.x - 120) / 240 + rand(-0.006, 0.006), y: (p.y - 120) / 240 + rand(-0.006, 0.006) };
+      const p = even[Math.floor((i * even.length) / COUNT)];
+      return { x: (p.x - 120) / 240, y: (p.y - 120) / 240 };
     });
   });
-  const seeds = Array.from({ length: COUNT }, () => ({ a: rand(0, 7), d: rand(0.3, 1), lag: rand(0, 0.18), phase: rand(0, 7), x: null, y: null }));
+  const stars = Array.from({ length: COUNT }, starSeed);
 
   function drawCountdown() {
     const t = time - RISE;
@@ -164,8 +184,7 @@ export function createScene({ back, front, theme, animal, message, actions, laun
     const cy = height * 0.47;
     const color = colors.digits[Math.min(index, 2)];
     fg.globalCompositeOperation = 'lighter';
-    seeds.forEach((s) => {
-      const i = seeds.indexOf(s);
+    stars.forEach((s, i) => {
       let x;
       let y;
       let alpha = 1;
@@ -173,23 +192,17 @@ export function createScene({ back, front, theme, animal, message, actions, laun
         const k = easeOut((local - s.lag) / 0.65);
         const from = index === 0 ? { x: 0, y: 0 } : shapes[index - 1][i];
         const to = shapes[index][i];
-        // halverwege even naar buiten: als een nieuwe kleine explosie
         const puff = Math.sin(k * Math.PI) * (index === 0 ? 0.05 : 0.13) * s.d;
-        x = cx + (from.x + (to.x - from.x) * k + Math.cos(s.a) * puff) * size;
-        y = cy + (from.y + (to.y - from.y) * k + Math.sin(s.a) * puff) * size + Math.sin(time * 7 + s.phase) * 0.7;
+        x = cx + (from.x + (to.x - from.x) * k + Math.cos(s.a) * puff) * size + s.jx * 1.8;
+        y = cy + (from.y + (to.y - from.y) * k + Math.sin(s.a) * puff) * size + s.jy * 1.8 + local * local * 3; // licht uitzakken
         if (index === 0) alpha = clamp(local * 4);
       } else {
         const out = easeOut(local / FALL) * s.d * 0.45;
         x = cx + (shapes[2][i].x + Math.cos(s.a) * out) * size;
-        y = cy + (shapes[2][i].y + Math.sin(s.a) * out) * size + local * local * 90;
+        y = cy + (shapes[2][i].y + Math.sin(s.a) * out) * size + local * local * 110;
         alpha = clamp(1 - local / FALL);
       }
-      const flicker = rand(0.55, 1);
-      if (s.x !== null) streak(fg, s.x, s.y, x, y, 1.4, color, alpha * 0.55);
-      light(fg, x, y, i % 9 === 0 ? 2.4 : 1.25, i % 9 === 0 ? '#ffffff' : color, alpha * flicker * 0.85);
-      if (Math.random() < 0.006 && alpha > 0.5) sparks.push(spark({ x, y, vx: rand(-30, 30), vy: rand(-10, 30), color, r: 1, decay: rand(0.9, 1.6), gravity: 110 }));
-      s.x = x;
-      s.y = y;
+      drawStar(s, x, y, Math.max(1.6, size / 150), color, alpha);
     });
     fg.globalCompositeOperation = 'source-over';
     fg.globalAlpha = 1;
@@ -197,39 +210,34 @@ export function createScene({ back, front, theme, animal, message, actions, laun
 
   // --- Het dier ----------------------------------------------------
   function summonAnimal(x, y) {
-    boom();
-    flashes.push({ x, y, r: animalSize(), color: '#ffc531', life: 1 });
-    const points = glyphPoints(animal, {
-      font: '190px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif', width: 240, height: 240, step: 5,
-    });
-    creature = {
-      born: time,
-      dots: points.map((p) => {
-        // Donker iets optillen en heel licht iets temperen: zo blijft het dier leesbaar
-        const top = Math.max(...p.rgb, 1);
-        const lift = Math.max(0, 95 - top);
-        const scale = top > 225 ? 225 / top : 1;
-        return { x: p.x / 240 - 0.5, y: p.y / 240 - 0.5, color: `rgb(${p.rgb.map((v) => Math.round(v * scale + lift)).join(',')})`, phase: rand(0, 7) };
-      }),
-    };
+    boom(0, 0.9);
+    creature = { born: time, dots: emojiStars(animal).map((p) => ({ ...p, ...starSeed() })) };
+    // de ontploffende schil: losse vonken die voorbij de vorm schieten
+    for (let i = 0; i < 70; i += 1) {
+      const a = rand(0, 7);
+      const speed = animalSize() * rand(0.8, 1.9);
+      sparks.push(spark({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, color: pick(colors.bursts), drag: 2.6, decay: rand(0.8, 1.4), crackle: true }));
+    }
   }
 
   function drawAnimal() {
     if (!creature) return;
-    const k = easeOut((time - creature.born) / 1.4);
+    const age = time - creature.born;
     const size = animalSize();
     const scale = 1 + Math.sin(time * 1.6) * 0.015;
     const cx = width / 2;
     const cy = height * 0.25 + Math.sin(time * 1.3) * 6;
-    const radius = (size * 5) / 240 * 0.43; // net kleiner dan de tussenruimte
+    const r = Math.max(1.1, size / 170);
+    fg.globalCompositeOperation = 'lighter';
     creature.dots.forEach((d) => {
-      // Geen optellend licht: dan blijven de eigen kleuren zichtbaar
-      fg.globalAlpha = 0.9 + Math.sin(time * 3 + d.phase) * 0.1;
-      fg.fillStyle = d.color;
-      fg.beginPath();
-      fg.arc(cx + d.x * size * scale * k, cy + d.y * size * scale * k, radius, 0, 7);
-      fg.fill();
+      const k = easeOut((age - d.lag) / 1.3);
+      const x = cx + d.x * size * scale * k + d.jx * 0.8;
+      const y = cy + d.y * size * scale * k + d.jy * 0.8;
+      // een trage glinstering trekt steeds over het dier
+      const wave = Math.max(0, Math.sin(time * 1.8 - (d.x + d.y) * 7)) ** 8;
+      drawStar({ ...d, tail: d.tail * 0.6, trail: (d.history = d.history || []) }, x, y, r * (1 + wave * 0.5), d.color, clamp(age * 3) * (0.82 + wave * 0.18));
     });
+    fg.globalCompositeOperation = 'source-over';
     fg.globalAlpha = 1;
   }
 
@@ -280,37 +288,27 @@ export function createScene({ back, front, theme, animal, message, actions, laun
     fg.globalAlpha = 1;
   }
 
-  // Haal vuurwerk weg achter tekst, dier en knoppen
-  function keepClear() {
-    const lists = [[buttonZones(), 1]];
-    if (revealed !== null) lists.push([textZones(), clamp((time - revealed - 0.2) / 0.8)]);
-    bg.save();
-    bg.globalCompositeOperation = 'destination-out';
-    bg.shadowColor = '#000';
-    bg.shadowBlur = 40;
-    bg.fillStyle = '#000';
-    lists.forEach(([list, strength]) => {
-      bg.globalAlpha = strength;
-      list.forEach((z) => {
-        bg.beginPath();
-        bg.roundRect(z.x, z.y, z.w, z.h, 16);
-        bg.fill();
-      });
-    });
-    // Rond het dier een ronde, zachte uitsparing (geen zichtbaar vierkant)
-    if (creature) {
-      const z = animalZone();
-      const x = z.x + z.w / 2;
-      const y = z.y + z.h / 2;
-      const hole = bg.createRadialGradient(x, y, z.w * 0.45, x, y, z.w * 0.8);
-      hole.addColorStop(0, '#000');
-      hole.addColorStop(1, 'rgba(0,0,0,0)');
-      bg.shadowBlur = 0;
-      bg.globalAlpha = clamp((time - creature.born) / 0.5);
-      bg.fillStyle = hole;
-      bg.fillRect(x - z.w * 0.8, y - z.w * 0.8, z.w * 1.6, z.w * 1.6);
+  // Vonken dimmen zacht rond tekst, dier en knoppen (geen harde randen)
+  function clearance() {
+    const rects = buttonZones().map((z) => [z, 1]);
+    if (revealed !== null) {
+      const strength = clamp((time - revealed) / 0.8);
+      textZones().forEach((z) => rects.push([z, strength]));
     }
-    bg.restore();
+    const animalStrength = creature ? clamp((time - creature.born) / 0.5) : 0;
+    const a = animalZone();
+    return (x, y) => {
+      let v = 1;
+      rects.forEach(([z, strength]) => {
+        const d = Math.hypot(Math.max(z.x - x, 0, x - z.x - z.w), Math.max(z.y - y, 0, y - z.y - z.h));
+        v = Math.min(v, 1 - strength * (1 - clamp(d / 36)));
+      });
+      if (animalStrength) {
+        const d = Math.hypot(x - a.x - a.w / 2, y - a.y - a.h / 2) - a.w / 2;
+        v = Math.min(v, 1 - animalStrength * (1 - clamp(d / 40)));
+      }
+      return v;
+    };
   }
 
   // --- Lus ---------------------------------------------------------
@@ -326,48 +324,53 @@ export function createScene({ back, front, theme, animal, message, actions, laun
       nextAmbient = time + rand(1.1, 2.2);
     }
 
-    bg.globalCompositeOperation = 'destination-out';
-    bg.globalAlpha = 1;
-    bg.fillStyle = 'rgba(0,0,0,.24)';
-    bg.fillRect(0, 0, width, height);
+    bg.globalCompositeOperation = 'source-over';
+    bg.clearRect(0, 0, width, height);
     bg.globalCompositeOperation = 'lighter';
+    const visible = clearance();
 
     // Gloeiende deeltjes die met de nachtlucht omhoog waaien
-    if (time < 1.8) {
-      for (let i = 0; i < 2; i += 1) {
+    if (time > 0.3 && time < 2.2) {
+      for (let i = 0; i < 1; i += 1) {
         sparks.push(spark({ x: rand(0, width), y: height - rand(0, 120), vx: rand(-25, 25), vy: rand(-height * 0.35, -height * 0.1), color: pick(colors.digits), r: rand(0.6, 1.3), gravity: -20, drag: 1, decay: rand(0.6, 1) }));
       }
     }
 
-    flashes = flashes.filter((f) => {
-      light(bg, f.x, f.y, f.r * (1.2 - f.life * 0.6), f.color, f.life * f.life * 0.22);
-      f.life -= dt * 3.2;
-      return f.life > 0;
-    });
-
+    const bodies = [];
     rockets = rockets.filter((r) => {
       r.t += dt / r.duration;
-      const k = 1 - (1 - clamp(r.t)) ** 2;
+      // De klaarliggende pijlen komen rustig op gang, de rest schiet weg
+      const k = r.body ? smooth(r.t) * 0.55 + clamp(r.t) ** 2 * 0.45 : 1 - (1 - clamp(r.t)) ** 2;
       const x = r.from.x + (r.to.x - r.from.x) * k + Math.sin(k * Math.PI) * r.bend;
       const y = r.from.y + (r.to.y - r.from.y) * k;
-      streak(bg, r.px, r.py, x, y, 2.6, '#ffd9a0', 0.9);
-      light(bg, x, y, 2.6, '#fff3d0', 1);
-      sparks.push(spark({ x, y, vx: rand(-22, 22), vy: rand(10, 70), color: '#ff9d3c', r: rand(0.5, 1), decay: rand(1.4, 2.6), gravity: 90 }));
-      r.px = x;
-      r.py = y;
+      const v = visible(x, y);
+      if (r.body) {
+        bodies.push({ ...r.body, x, base: y, alpha: clamp((1 - r.t) / 0.25), thrust: clamp(r.t * 3) });
+      } else {
+        light(bg, x, y, 2.4, '#fff3d0', v);
+      }
+      if (!r.body || r.t > 0.05) {
+        sparks.push(spark({ x, y: y + (r.body ? 6 : 0), vx: rand(-22, 22), vy: rand(30, 100), color: '#ff9d3c', r: rand(0.6, 1.2), decay: rand(1.3, 2.4), gravity: 90 }));
+      }
       if (r.t < 1) return true;
       r.onBurst(x, y);
       return false;
     });
 
-    sparks = updateSparks(bg, sparks, dt);
-    keepClear();
+    sparks = updateSparks(bg, sparks, dt, visible);
     bg.globalAlpha = 1;
 
     fg.clearRect(0, 0, width, height);
+    bodies.forEach((b) => {
+      fg.globalAlpha = b.alpha;
+      drawRocket(fg, b);
+      light(fg, b.x, b.base + 10, 7 * b.thrust, '#ff8a1f', b.alpha * b.thrust);
+      light(fg, b.x, b.base + 6, 3.5 * b.thrust, '#fff3c4', b.alpha * b.thrust);
+      fg.globalAlpha = 1;
+    });
     if (chinese) {
-      drawDecor(fg, width, height, time, { alpha: clamp((time - 0.6) / 1.2), crackerAlpha: clamp((END + 2 - time) / 1) });
-      drawDragon(fg, width, height, time, (time - 0.7) / (END + 0.4));
+      drawDecor(fg, width, height, time, { alpha: clamp((time - 1.6) / 1.2), crackerAlpha: clamp((END + 2 - time) / 1) });
+      drawDragon(fg, width, height, time, (time - 1.7) / (END - 0.6));
     }
     drawCountdown();
     drawAnimal();
@@ -381,13 +384,13 @@ export function createScene({ back, front, theme, animal, message, actions, laun
 
   // --- Regie -------------------------------------------------------
   // 1. de pijlen uit de onderbalk gaan omhoog
-  launchPoints.forEach((from, i) => {
-    const side = i === 1 ? 0.5 : i === 0 ? 0.1 : 0.9;
+  launchPoints.forEach((body, i) => {
+    const side = [0.1, 0.5, 0.9][i];
     const to = { x: width * side, y: height * (i === 1 ? 0.47 : 0.34) };
-    launch(from, to, (x, y) => {
-      if (i === 1) flashes.push({ x, y, r: digitSize() * 0.7, color: colors.digits[0], life: 1 });
+    launch({ x: body.x, y: body.base }, to, (x, y) => {
+      if (i === 1) boom(0, 0.8); // uit deze pijl ontstaat de 3
       else heartBurst(x, y, Math.min(width * 0.085, 60), pick(colors.bursts));
-    }, RISE);
+    }, RISE + (i === 1 ? 0 : i * 0.08 - 0.08), body);
   });
 
   // 2. na het aftellen: hartjes rondom, vooral aan de zijkanten
