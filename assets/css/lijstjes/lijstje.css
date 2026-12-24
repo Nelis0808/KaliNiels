@@ -447,9 +447,29 @@
 }
 
 /* == EMPTY STATE == */
-/* "Nothing here yet" message shown when the active list is empty */
+/* "Nothing here yet" message shown when the active list is empty.
+   Exactly the size and position of a list with one single-line item
+   (36px buttons + space-4 padding top and bottom), so nothing below
+   it moves when the first item is added or the last one removed. */
 #slEmptyState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: calc(36px + var(--space-4) * 2);
+  padding: 0 var(--space-3);
   margin-bottom: var(--space-6);
+}
+
+/* The empty <ul> would otherwise still add its own bottom margin above the message */
+#slItems:empty {
+  display: none;
+}
+
+@media (max-width: 400px) {
+  #slEmptyState {
+    font-size: var(--fs-sm);
+  }
 }
 
 /* == ADD FORM == */

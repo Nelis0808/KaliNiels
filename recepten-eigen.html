@@ -66,19 +66,22 @@
         Zie <strong>ACTION-EXPANSION-PLAN.md</strong> (§2.15) om ze te delen en te synchroniseren.
       </div>
 
-      <div class="rpt-toolbar">
+      <div class="rpt-toolbar rpt-panel rpt-filterpanel">
         <div class="rpe-add-row">
           <button type="button" id="rpeAddBtn" class="btn btn-primary">➕ Nieuw recept</button>
+        </div>
+
+        <!-- Zoeken in naam, beschrijving, categorieën en ingrediënten -->
+        <div class="rpt-search-row">
+          <label for="rpeSearch" class="sr-only">Zoeken in je recepten</label>
+          <input type="search" id="rpeSearch" placeholder="bv. kip, pittig, ovenschotel…" maxlength="80" autocomplete="off">
+          <button type="button" id="rpeSearchBtn" class="btn btn-primary">Zoeken</button>
         </div>
 
         <!-- Alles + Favorieten + één tab per categorie die je gebruikt (gevuld door recepten-eigen.js) -->
         <div id="rpeTabs" class="rpt-tabs" role="tablist" aria-label="Categorie"></div>
 
-        <!-- Zoeken in naam, beschrijving, categorieën en ingrediënten -->
-        <div class="rpt-search-row">
-          <label for="rpeSearch" class="sr-only">Zoeken in je recepten</label>
-          <input type="search" id="rpeSearch" placeholder="🔎 Zoek in je recepten: kip, pasta, pittig…" maxlength="80" autocomplete="off">
-        </div>
+        <div id="rpeSubcats" class="rpt-subcats hidden" role="tablist" aria-label="Subcategorie"></div>
 
         <!-- Sorteren + filters op wat nu getoond wordt. Recepten zonder kcal/tijd komen bij
              sorteren onderaan en vallen bij het bijbehorende filter af. -->
@@ -96,21 +99,23 @@
             <option value="all">Alle gerechten</option>
           </select>
           <!-- Vul zelf een maximum in; leeg = geen filter. Recepten zonder tijd/kcal vallen bij een ingevuld maximum af. -->
-          <label class="rpt-chip rpt-maxfilter" for="rpeMaxMinutes" id="rpeFilterFast">⚡ Max. <input type="number" id="rpeMaxMinutes" min="1" max="2880" step="1" inputmode="numeric" placeholder="30" aria-label="Maximale bereidingsduur in minuten"> min</label>
-          <label class="rpt-chip rpt-maxfilter" for="rpeMaxKcal" id="rpeFilterLight">🥗 Max. <input type="number" id="rpeMaxKcal" min="1" max="5000" step="1" inputmode="numeric" placeholder="500" aria-label="Maximaal aantal kcal per persoon"> kcal</label>
+          <label class="rpt-chip rpt-maxfilter" for="rpeMaxMinutes" id="rpeFilterFast">⚡ Max. <input type="number" id="rpeMaxMinutes" min="1" max="2880" step="1" inputmode="numeric" placeholder="60" aria-label="Maximale bereidingsduur in minuten"> min</label>
+          <label class="rpt-chip rpt-maxfilter" for="rpeMaxKcal" id="rpeFilterLight">🥗 Max. <input type="number" id="rpeMaxKcal" min="1" max="5000" step="1" inputmode="numeric" placeholder="500" aria-label="Maximaal aantal kcal per persoon"> kcal p.p.</label>
         </div>
 
         <!-- Aantal personen: standaardwaarde voor elk recept dat je opent. Leeg = zoals in het
              recept zelf staat. De stepper in de popup kan er per recept van afwijken. -->
         <div class="rpt-servings-row">
-          <label for="rpeServingsDefault">🍽️ Aantal personen (standaard)</label>
+          <label for="rpeServingsDefault">🍽️ Aantal personen</label>
           <input type="number" id="rpeServingsDefault" min="1" max="20" step="1" value="4">
         </div>
       </div>
 
-      <p id="rpeStatus" class="rpt-status" role="status" aria-live="polite"></p>
+      <div class="rpt-panel rpt-resultpanel">
+        <p id="rpeStatus" class="rpt-status" role="status" aria-live="polite"></p>
 
-      <div id="rpeResults" class="rpt-results"></div>
+        <div id="rpeResults" class="rpt-results"></div>
+      </div>
     </section>
   </main>
 
@@ -208,6 +213,12 @@
             <label class="rpe-label" for="rpeFServings">Aantal personen</label>
             <input type="number" id="rpeFServings" min="1" max="20" step="1" inputmode="numeric" value="4">
           </div>
+        </div>
+
+        <!-- Alleen zichtbaar na "Meerdere selecteren…" bij Soort gerecht -->
+        <div id="rpeFCourseMultiField" class="rpe-field hidden">
+          <span class="rpe-label" id="rpeFCourseMultiLabel">Soorten gerecht (kies er één of meer)</span>
+          <div id="rpeFCourseMulti" class="rpe-chips" role="group" aria-labelledby="rpeFCourseMultiLabel"></div>
         </div>
 
         <div class="rpe-field">

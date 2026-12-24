@@ -17,7 +17,8 @@
 // plain HTML scraping too often to rely on it alone). This page is
 // the "exactly like before" AH version, kept alongside it.
 //
-// THREE "TABS" (siteConfig.ahRecipes.categories drives the food ones):
+// TABS (siteConfig.ahRecipes.categories drives the food ones):
+//   - "Alles" (standaard): alle opgeslagen lijsten samen, zonder dubbelen
 //   - one per configured category (Pasta, Rijst, Taco's, Wrap's, ...),
 //     each with its own optional subcategory chips ("Alles" + a few
 //     curated keywords, e.g. Pasta -> Kip/Vegetarisch/Romig)
@@ -67,8 +68,12 @@ import { siteConfig } from '../config.js';
 import { qs, qsa, escapeHtml, debounce, preventNumberInputScroll } from '../modules/utils.js';
 import { setupRecipeToList } from './recipe-to-list.js';
 import { heartHtml } from './recipe-heart.js';
+import { NO_RESULTS_TEXT, SERVINGS_STORAGE_KEY, normalizeText, queryWords, suggestQuery, createSuggestion } from './recipe-search.js';
 
-const SERVINGS_STORAGE_KEY = 'ah-recepten-personen';
+// Wanneer "Alles" voor het laatst bij de Worker is ververst (1x per dag op de achtergrond).
+const ALL_REFRESHED_KEY = 'ah-recepten-alles-ververst';
+const ALL_REFRESH_MS = 24 * 60 * 60 * 1000;
+const RATE_LIMIT_TEXT = 'Te veel aanvragen';
 const MIN_SERVINGS = 1;
 const MAX_SERVINGS = 20;
 
@@ -259,19 +264,24 @@ function listParams(type, query, page) {
 
 // Alle pagina's van één opgeslagen lijst. Eerst de kopie op dit apparaat
 // (geen netwerk), anders de Worker.
-async function loadWholeStoredList(workerUrl, type, query) {
+async function loadWholeStoredList(workerUrl, type, query, fresh = false) {
   const recipes = [];
+  let failed = false;
+  let usedLocal = false;
   for (let page = 0; page < SEARCH_MAX_PAGES; page += 1) {
     const params = listParams(type, query, page);
-    const local = readBackup(`list:${params.toString()}`);
+    const local = fresh ? null : readBackup(`list:${params.toString()}`);
     let data;
     if (local && Array.isArray(local.payload.recipes) && local.payload.recipes.length) {
       const next = readBackup(`list:${listParams(type, query, page + 1).toString()}`);
+      usedLocal = true;
       data = decodeDeep({ ...local.payload, hasMore: Boolean(next && next.payload.recipes?.length) });
     } else {
       try {
         data = await fetchRecipeList(workerUrl, params);
-      } catch {
+      } catch (error) {
+        if (error.message.includes(RATE_LIMIT_TEXT)) throw error; // de aanroeper wacht en probeert opnieuw
+        failed = true;
         break;
       }
     }
@@ -280,11 +290,7 @@ async function loadWholeStoredList(workerUrl, type, query) {
     recipes.push(...batch);
     if (!data.hasMore) break;
   }
-  return recipes;
-}
-
-function normalizeText(value) {
-  return String(value ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return { recipes, failed, usedLocal };
 }
 
 function numberOf(value) {
@@ -316,18 +322,21 @@ export function initAhRecepten() {
 
   const tabsEl = qs('#reptCategoryTabs', root);
   const subcatsEl = qs('#reptSubcategoryRow', root);
-  const searchRowEl = qs('#reptSearchRow', root);
   const searchInput = qs('#reptSearchInput', root);
   const searchBtn = qs('#reptSearchBtn', root);
   const servingsInput = qs('#reptServingsInput', root);
   const statusEl = qs('#reptStatus', root);
   const resultsEl = qs('#reptResults', root);
-  const sortRowEl = qs('#reptSortRow', root);
   const sortSelect = qs('#reptSortSelect', root);
   const filterFastBtn = qs('#reptFilterFast', root);
   const filterLightBtn = qs('#reptFilterLight', root);
   const maxMinutesInput = qs('#reptMaxMinutes', root);
   const maxKcalInput = qs('#reptMaxKcal', root);
+  const suggestion = createSuggestion(statusEl, (text) => {
+    searchInput.value = text;
+    state.query = text;
+    runQuery();
+  });
 
   const modalOverlay = document.getElementById('reptModalOverlay');
   const modalClose = document.getElementById('reptModalClose');
@@ -357,7 +366,7 @@ export function initAhRecepten() {
   let currentDetail = null; // full detail payload for whichever recipe the modal currently shows
 
   let state = {
-    mode: 'category', // 'category' | 'search' | 'favorites'
+    mode: 'all', // 'all' | 'category' | 'search' | 'favorites'
     categoryId: categories[0]?.id || null,
     subcategoryId: 'all',
     query: '',
@@ -376,6 +385,7 @@ export function initAhRecepten() {
   // ---- Tabs + subcategory chips -----------------------------------
 
   function renderTabs() {
+    const allTab = `<button type="button" class="rpt-tab" data-mode="all" role="tab" aria-selected="${state.mode === 'all'}">📚 Alles</button>`;
     const favTab = `<button type="button" class="rpt-tab" data-mode="favorites" role="tab" aria-selected="${state.mode === 'favorites'}">❤️ Favorieten</button>`;
     const categoryTabs = categories
       .map(
@@ -389,7 +399,7 @@ export function initAhRecepten() {
       .join('');
     const searchTab = `<button type="button" class="rpt-tab" data-mode="search" role="tab" aria-selected="${state.mode === 'search'}">🔎 Zoeken</button>`;
 
-    tabsEl.innerHTML = favTab + categoryTabs + searchTab;
+    tabsEl.innerHTML = allTab + favTab + categoryTabs + searchTab;
   }
 
   function renderSubcategoryChips() {
@@ -415,22 +425,7 @@ export function initAhRecepten() {
     searchInput.value = '';
     renderTabs();
     renderSubcategoryChips();
-    searchRowEl.classList.toggle('hidden', mode === 'favorites');
-    sortRowEl.classList.toggle('hidden', mode === 'favorites');
-
-    if (mode === 'favorites') {
-      renderFavoritesView();
-      return;
-    }
-
-    if (mode === 'search') {
-      currentRecipes = [];
-      searchInput.focus();
-      statusEl.textContent = 'Typ een zoekterm en druk op zoeken.';
-      resultsEl.innerHTML = '';
-      return;
-    }
-
+    if (mode === 'search') searchInput.focus();
     runQuery();
   }
 
@@ -472,6 +467,8 @@ export function initAhRecepten() {
   const sortState = { key: 'default', maxMinutes: null, maxKcal: null }; // maximum door jou ingevuld, null = geen filter
 
   const poolCache = new Map(); // "type|query" -> recipes of that stored list
+  let searchTexts = []; // woorden waaruit "Bedoeld u" mag kiezen
+  let searchHays = []; // { recipe, haystack } van alles waarin gezocht is
 
   function syncSortControls() {
     sortSelect.value = sortState.key;
@@ -479,19 +476,38 @@ export function initAhRecepten() {
     filterLightBtn.classList.toggle('is-active', sortState.maxKcal !== null);
   }
 
+  const passesMax = (r) => {
+    const m = numberOf(r.cookTimeMinutes);
+    const k = numberOf(r.kcal);
+    return (sortState.maxMinutes === null || (m !== null && m <= sortState.maxMinutes))
+      && (sortState.maxKcal === null || (k !== null && k <= sortState.maxKcal));
+  };
+
+  // Niets gevonden: melding, en bij een zoekterm eventueel "Bedoeld u: …".
+  async function showNoResults() {
+    resultsEl.innerHTML = '';
+    statusEl.textContent = currentMeta.emptyMessage || NO_RESULTS_TEXT;
+    if (!state.query || currentMeta.emptyMessage) return;
+    const token = queryToken;
+    const query = state.query;
+    const better = await suggestQuery(query, searchTexts, (candidate) => {
+      const words = queryWords(candidate);
+      return searchHays.some(({ recipe, haystack }) => passesMax(recipe) && words.every((word) => haystack.includes(word)));
+    });
+    if (better && token === queryToken && query === state.query) suggestion.show(better);
+  }
+
   // Applies filters + sort to `currentRecipes` and draws the cards + status.
   function renderResults() {
+    suggestion.hide();
     currentRecipes.forEach((recipe) => recipesById.set(recipe.id, recipe));
 
     if (currentRecipes.length === 0) {
-      resultsEl.innerHTML = '';
-      statusEl.textContent = currentMeta.emptyMessage || 'Geen recepten gevonden.';
+      showNoResults();
       return;
     }
 
-    let list = currentRecipes.slice();
-    if (sortState.maxMinutes !== null) list = list.filter((r) => { const m = numberOf(r.cookTimeMinutes); return m !== null && m <= sortState.maxMinutes; });
-    if (sortState.maxKcal !== null) list = list.filter((r) => { const k = numberOf(r.kcal); return k !== null && k <= sortState.maxKcal; });
+    let list = currentRecipes.filter(passesMax);
 
     const valueOf = { kcal: (r) => numberOf(r.kcal), time: (r) => numberOf(r.cookTimeMinutes) }[sortState.key];
     let missing = 0;
@@ -510,8 +526,7 @@ export function initAhRecepten() {
     }
 
     if (list.length === 0) {
-      resultsEl.innerHTML = '';
-      statusEl.textContent = 'Geen recepten voldoen aan de gekozen filters. Zet een filter uit om weer recepten te zien.';
+      showNoResults();
       return;
     }
 
@@ -525,16 +540,26 @@ export function initAhRecepten() {
     text += '.';
     if (missing) text += ` ${missing} zonder ${sortState.key === 'kcal' ? 'kcal-gegevens' : 'tijd'} staan onderaan.`;
     if (currentMeta.fallbackUsed) text += ' Categorie niet exact herkend bij AH — er is op trefwoord gezocht.';
+    if (currentMeta.note) text += ` ${currentMeta.note}`;
     statusEl.textContent = text;
   }
 
   async function runQuery() {
+    suggestion.hide();
     if (state.mode === 'favorites') {
+      queryToken += 1;
       renderFavoritesView();
       return;
     }
-    if (state.query) {
-      runSearch();
+    if (state.mode === 'search' && !state.query) {
+      queryToken += 1;
+      currentRecipes = [];
+      resultsEl.innerHTML = '';
+      statusEl.textContent = 'Typ een zoekterm en druk op zoeken.';
+      return;
+    }
+    if (state.query || state.mode === 'all') {
+      runStored();
       return;
     }
     const token = (queryToken += 1);
@@ -568,7 +593,7 @@ export function initAhRecepten() {
         fallbackUsed,
         emptyMessage: noBackup
           ? `Nog niets opgeslagen voor ${describeSelection()}. Haal de recepten op via de dev-pagina (“Alles ophalen van AH.nl”).`
-          : 'Geen recepten gevonden. Probeer een andere subcategorie of zoekterm.',
+          : '',
       };
       renderResults();
     } catch (error) {
@@ -590,64 +615,114 @@ export function initAhRecepten() {
     const sub = cat?.subcategories?.find((s) => s.id === state.subcategoryId);
     if (cat && sub) return [{ type: cat.type, query: sub.query, tag: `${sub.query} ${sub.label}` }];
 
-    const specs = [];
-    (cat ? [cat] : categories).forEach((c) => {
-      specs.push({ type: c.type, query: '', tag: c.label });
-      (c.subcategories || []).forEach((s) => specs.push({ type: c.type, query: s.query, tag: `${s.query} ${s.label}` }));
-    });
-    return specs;
+    // Eerst de hoofdlijsten van elke categorie, dan de subcategorieën: zo staat er
+    // bij "Alles" meteen iets van elke soort op het scherm.
+    const list = cat ? [cat] : categories;
+    return [
+      ...list.map((c) => ({ type: c.type, query: '', tag: c.label })),
+      ...list.flatMap((c) => (c.subcategories || []).map((s) => ({ type: c.type, query: s.query, tag: `${s.query} ${s.label}` }))),
+    ];
   }
 
-  async function runSearch() {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // Eén opgeslagen lijst (uit het geheugen als die al geladen is). Zegt de Worker
+  // "te veel aanvragen", dan even wachten en opnieuw proberen.
+  let usedDeviceCopy = false; // kwam (een deel van) wat er staat uit de kopie op dit apparaat?
+
+  async function storedList(spec, token, fresh) {
+    const key = `${spec.type}|${spec.query}`;
+    if (!fresh && poolCache.has(key)) return { spec, recipes: poolCache.get(key), failed: false };
+    for (let attempt = 0; attempt < 5 && token === queryToken; attempt += 1) {
+      try {
+        const { recipes, failed, usedLocal } = await loadWholeStoredList(workerUrl, spec.type, spec.query, fresh);
+        if (usedLocal) usedDeviceCopy = true;
+        if (!failed) poolCache.set(key, recipes);
+        return { spec, recipes, failed };
+      } catch {
+        statusEl.textContent = 'Even wachten: de AH-server krijgt te veel aanvragen. Over een minuut gaat het laden verder…';
+        await wait(61000);
+      }
+    }
+    return { spec, recipes: [], failed: true };
+  }
+
+  // Alle relevante opgeslagen lijsten samen ("Alles", en elke zoekopdracht),
+  // hier in de browser op woorden doorzocht.
+  async function runStored({ fresh = false } = {}) {
     const token = (queryToken += 1);
-    resultsEl.innerHTML = '';
-    const words = normalizeText(state.query).split(/\s+/).filter(Boolean);
+    const words = queryWords(state.query);
     const specs = searchSpecs();
     const pool = new Map(); // id -> { recipe, hay }
+    let failures = 0;
 
-    try {
-      let done = 0;
-      statusEl.textContent = `Doorzoeken… (0/${specs.length} lijsten)`;
-      for (let i = 0; i < specs.length; i += 4) {
-        const chunk = specs.slice(i, i + 4);
-        const lists = await Promise.all(chunk.map(async (spec) => {
-          const key = `${spec.type}|${spec.query}`;
-          if (!poolCache.has(key)) poolCache.set(key, await loadWholeStoredList(workerUrl, spec.type, spec.query));
-          return { spec, recipes: poolCache.get(key) };
-        }));
-        if (token !== queryToken) return;
-        lists.forEach(({ spec, recipes }) => {
-          recipes.forEach((recipe) => {
-            const extra = `${spec.tag} ${recipe.title} ${recipe.category || ''} ${recipe.subcategory || ''}`;
-            const entry = pool.get(recipe.id);
-            if (entry) entry.hay += ` ${spec.tag}`;
-            else pool.set(recipe.id, { recipe, hay: extra });
-          });
-        });
-        done += chunk.length;
-        statusEl.textContent = `Doorzoeken… (${done}/${specs.length} lijsten)`;
-      }
-
-      const matches = [];
-      pool.forEach(({ recipe, hay }) => {
-        const haystack = normalizeText(hay);
-        if (words.every((word) => haystack.includes(word))) matches.push(recipe);
-      });
-
-      currentRecipes = matches;
+    const show = (note = '') => {
+      const entries = [...pool.values()].map(({ recipe, hay }) => ({ recipe, haystack: normalizeText(hay) }));
+      searchHays = entries;
+      searchTexts = entries.map(({ recipe }) => `${recipe.title} ${recipe.category || ''} ${recipe.subcategory || ''}`)
+        .concat(specs.map((spec) => spec.tag));
+      currentRecipes = entries.filter(({ haystack }) => words.every((word) => haystack.includes(word))).map(({ recipe }) => recipe);
       currentMeta = {
         count: 0,
         fallbackUsed: false,
-        emptyMessage: pool.size === 0
-          ? 'Er is nog niets opgeslagen om in te zoeken. Haal de recepten op via de dev-pagina (“Alles ophalen van AH.nl”).'
-          : `Geen recepten gevonden voor “${state.query}”. Probeer een ander woord.`,
+        note,
+        emptyMessage: pool.size > 0 ? '' : failures
+          ? '❌ Kon geen recepten laden. Probeer het later opnieuw.'
+          : 'Er is nog niets opgeslagen om in te zoeken. Haal de recepten op via de dev-pagina (“Alles ophalen van AH.nl”).',
       };
       renderResults();
+    };
+
+    try {
+      if (!fresh) {
+        resultsEl.innerHTML = '';
+        statusEl.textContent = 'Bezig met laden…';
+      }
+      const mains = specs.filter((spec) => !spec.query).length;
+      for (let i = 0; i < specs.length; i += 4) {
+        const lists = await Promise.all(specs.slice(i, i + 4).map((spec) => storedList(spec, token, fresh)));
+        if (token !== queryToken) return;
+        lists.forEach(({ spec, recipes, failed }) => {
+          if (failed) failures += 1;
+          recipes.forEach((recipe) => {
+            const entry = pool.get(recipe.id);
+            if (entry) entry.hay += ` ${spec.tag}`;
+            else pool.set(recipe.id, { recipe, hay: `${spec.tag} ${recipe.title} ${recipe.category || ''} ${recipe.subcategory || ''}` });
+          });
+        });
+        const done = Math.min(i + 4, specs.length);
+        if (fresh || done >= specs.length) continue;
+        // Tussendoor alvast tonen zodra elke categorie iets heeft.
+        if (!words.length && (done === 4 || (done >= mains && done < mains + 4)) && pool.size) show(`Meer recepten laden… (${done}/${specs.length} lijsten)`);
+        else statusEl.textContent = `${words.length ? 'Doorzoeken' : 'Bezig met laden'}… (${done}/${specs.length} lijsten)`;
+      }
+      show(failures ? `${failures} lijst${failures === 1 ? '' : 'en'} kon${failures === 1 ? '' : 'den'} niet worden geladen.` : '');
     } catch (error) {
       if (token !== queryToken) return;
       console.error('Zoeken mislukt:', error);
-      statusEl.textContent = `❌ Zoeken mislukt (${error.message}). Probeer het later opnieuw.`;
+      statusEl.textContent = `❌ Laden mislukt (${error.message}). Probeer het later opnieuw.`;
+      return;
     }
+
+    // Alles kwam net van de Worker: dan hoeft er niet meteen nog eens ververst te worden.
+    if (fresh || (specs.length === allSpecCount() && !usedDeviceCopy)) {
+      if (!failures) markRefreshed();
+    } else if (state.mode === 'all' && !words.length && allIsStale()) {
+      runStored({ fresh: true }); // stil verversen: wat er staat blijft zichtbaar
+    }
+  }
+
+  const allSpecCount = () => categories.reduce((sum, c) => sum + 1 + (c.subcategories || []).length, 0);
+
+  function allIsStale() {
+    try {
+      return Date.now() - Number(localStorage.getItem(ALL_REFRESHED_KEY) || 0) > ALL_REFRESH_MS;
+    } catch {
+      return false;
+    }
+  }
+  function markRefreshed() {
+    try { localStorage.setItem(ALL_REFRESHED_KEY, String(Date.now())); } catch { /* niet erg */ }
   }
 
   // ---- Rendering: cards ---------------------------------------------
@@ -707,16 +782,21 @@ export function initAhRecepten() {
     }
   }
 
+  // Favorieten: zelfde zoekbalk, sortering en filters als de andere tabbladen.
   function renderFavoritesView() {
+    suggestion.hide();
     if (favorites.length === 0) {
       resultsEl.innerHTML = '';
       statusEl.textContent = 'Nog geen favorieten opgeslagen — klik op het hartje bij een recept.';
       return;
     }
-    favorites.forEach((recipe) => recipesById.set(recipe.id, recipe));
-    resultsEl.innerHTML = favorites.map(renderCard).join('');
-    qsa('.fade-up', resultsEl).forEach((el) => el.classList.add('visible'));
-    statusEl.textContent = `${favorites.length} favoriet${favorites.length === 1 ? '' : 'en'}.`;
+    const hays = favorites.map((recipe) => ({ recipe, haystack: normalizeText(`${recipe.title} ${recipe.category || ''}`) }));
+    const words = queryWords(state.query);
+    searchHays = hays;
+    searchTexts = favorites.map((recipe) => `${recipe.title} ${recipe.category || ''}`);
+    currentRecipes = hays.filter(({ haystack }) => words.every((word) => haystack.includes(word))).map(({ recipe }) => recipe);
+    currentMeta = { count: 0, fallbackUsed: false, emptyMessage: '' };
+    renderResults();
   }
 
   function updateFavoriteButtonsFor(id) {
@@ -881,11 +961,6 @@ export function initAhRecepten() {
 
   function triggerSearch() {
     state.query = searchInput.value.trim();
-    if (state.mode === 'search' && !state.query) {
-      statusEl.textContent = 'Typ een zoekterm en druk op zoeken.';
-      resultsEl.innerHTML = '';
-        return;
-    }
     runQuery();
   }
 
@@ -903,20 +978,26 @@ export function initAhRecepten() {
     }, 600)
   );
 
+  // Sorteren/filteren tekent opnieuw wat er staat; op een leeg Zoeken-tabblad niet.
+  function rerender() {
+    if (state.mode === 'favorites') renderFavoritesView();
+    else if (state.mode !== 'search' || state.query) renderResults();
+  }
+
   sortSelect.addEventListener('change', () => {
     sortState.key = sortSelect.value;
-    if (state.mode !== 'favorites') renderResults();
+    rerender();
   });
   const maxOf = (input) => { const n = parseInt(input.value, 10); return Number.isFinite(n) && n > 0 ? n : null; };
   maxMinutesInput.addEventListener('input', () => {
     sortState.maxMinutes = maxOf(maxMinutesInput);
     syncSortControls();
-    if (state.mode !== 'favorites') renderResults();
+    rerender();
   });
   maxKcalInput.addEventListener('input', () => {
     sortState.maxKcal = maxOf(maxKcalInput);
     syncSortControls();
-    if (state.mode !== 'favorites') renderResults();
+    rerender();
   });
   preventNumberInputScroll(maxMinutesInput);
   preventNumberInputScroll(maxKcalInput);

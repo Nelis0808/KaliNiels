@@ -709,3 +709,72 @@ body.rpt-modal-open {
 .rpt-maxfilter.is-active { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-white); }
 /* Keuzelijsten in de sorteerrij: pijltje iets naar links, netjes in het vak */
 .rpt-sort-row select { appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237a7a8c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 18px center; padding-right: 2.6rem; }
+
+/* =============================================================
+   ALLEEN DE RECEPTENPAGINA'S (AH, Elders, Eigen)
+   Dit bestand wordt ook door cocktails.html geladen; daarom staat
+   alles hieronder achter de id's van de receptenpagina's.
+   ============================================================= */
+
+/* Zoeken/filteren en resultaten elk in een eigen vak */
+:is(#receptenApp, #ahReceptenApp, #eigenReceptenApp) .rpt-panel {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+}
+
+/* Zoekvak: wit/licht met rand in de themakleur en schaduw */
+:is(#receptenApp, #ahReceptenApp, #eigenReceptenApp) .rpt-filterpanel {
+  background: var(--color-surface);
+  border-top: 4px solid var(--color-primary);
+  box-shadow: var(--shadow);
+  padding-block: var(--space-5);
+}
+
+/* Resultatenvak: alleen een kader, de kaarten steken er zelf in af */
+:is(#receptenApp, #ahReceptenApp, #eigenReceptenApp) .rpt-resultpanel {
+  background: color-mix(in srgb, var(--color-border) 30%, transparent);
+  min-height: 12rem;
+}
+
+:is(#receptenApp, #ahReceptenApp, #eigenReceptenApp) .rpt-sort-row {
+  margin-top: 0;
+}
+
+/* "Zoeken"-knop 1,25x zo breed (was 117px) */
+:is(#receptenApp, #ahReceptenApp, #eigenReceptenApp) .rpt-search-row .btn {
+  width: 146px;
+  justify-content: center;
+}
+
+/* Receptkaarten 1,25x zo breed (was ~221px) */
+:is(#receptenApp, #ahReceptenApp, #eigenReceptenApp) .rpt-card {
+  flex-basis: 268px;
+  max-width: 350px;
+}
+
+/* Pagina 1,25x zo breed (1200px -> 1500px), met aan beide kanten ruimte voor de omhoog-knop */
+@media (min-width: 1280px) {
+  :is(#receptenApp, #ahReceptenApp, #eigenReceptenApp).container {
+    width: min(1500px, calc(100% - 128px));
+  }
+}
+
+/* Omhoog-knop verder naar rechts, zodat hij niet over de recepten valt */
+body:has(#receptenApp, #ahReceptenApp, #eigenReceptenApp) #backToTop {
+  right: var(--space-1);
+}
+
+/* "Bedoeld u: …" onder de melding "Geen recepten gevonden" */
+.rpt-suggestion {
+  text-align: center;
+  margin: calc(var(--space-3) * -1) auto var(--space-5);
+  max-width: none;
+}
+.rpt-suggestion button {
+  font: inherit;
+  font-weight: 700;
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}

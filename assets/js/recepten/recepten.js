@@ -9,7 +9,8 @@
 // can't do, and for what "fallbackUsed" in a response means (nothing
 // matched inside the category, so plain keyword results are shown).
 //
-// THREE "TABS" (siteConfig.recipes.categories drives the food ones):
+// TABS (siteConfig.recipes.categories drives the food ones):
+//   - "Alles" (standaard): alle categorieën samen, zonder dubbelen
 //   - one per configured category (Pasta, Rijst, Taco's, Wrap's, ...),
 //     each with its own optional subcategory chips ("Alles" + a few
 //     curated keywords, e.g. Pasta -> Kip/Vegetarisch/Romig)
@@ -55,8 +56,8 @@ import { siteConfig } from '../config.js';
 import { qs, qsa, escapeHtml, debounce, preventNumberInputScroll } from '../modules/utils.js';
 import { setupRecipeToList } from './recipe-to-list.js';
 import { heartHtml } from './recipe-heart.js';
+import { NO_RESULTS_TEXT, SERVINGS_STORAGE_KEY, normalizeText, queryWords, suggestQuery, createSuggestion } from './recipe-search.js';
 
-const SERVINGS_STORAGE_KEY = 'recepten-personen';
 const MIN_SERVINGS = 1;
 const MAX_SERVINGS = 20;
 
@@ -221,13 +222,20 @@ export function initRecepten() {
 
   const tabsEl = qs('#reptCategoryTabs', root);
   const subcatsEl = qs('#reptSubcategoryRow', root);
-  const searchRowEl = qs('#reptSearchRow', root);
   const searchInput = qs('#reptSearchInput', root);
   const searchBtn = qs('#reptSearchBtn', root);
   const servingsInput = qs('#reptServingsInput', root);
   const statusEl = qs('#reptStatus', root);
   const resultsEl = qs('#reptResults', root);
   const loadMoreBtn = qs('#reptLoadMore', root);
+  const sortSelect = qs('#reptSortSelect', root);
+  const maxMinutesInput = qs('#reptMaxMinutes', root);
+  const maxKcalInput = qs('#reptMaxKcal', root);
+  const suggestion = createSuggestion(statusEl, (text) => {
+    searchInput.value = text;
+    state.query = text;
+    runQuery({ replace: true });
+  });
 
   const modalOverlay = document.getElementById('reptModalOverlay');
   const modalClose = document.getElementById('reptModalClose');
@@ -256,13 +264,19 @@ export function initRecepten() {
   let currentDetail = null; // full detail payload for whichever recipe the modal currently shows
 
   let state = {
-    mode: 'category', // 'category' | 'search' | 'favorites'
+    mode: 'all', // 'all' | 'category' | 'search' | 'favorites'
     categoryId: categories[0]?.id || null,
     subcategoryId: 'all',
     query: '',
     page: 0,
-    loading: false,
   };
+
+  let currentRecipes = []; // alles wat voor de huidige keuze geladen is (voor sorteren/filteren)
+  let totalCount = 0; // totaal volgens de Worker (0 = onbekend, bv. bij "Alles")
+  let hasMore = false;
+  let fallbackUsed = false;
+  let pendingTypes = []; // "Alles": categorieën waarvan nog een volgende pagina bestaat
+  let queryToken = 0;
 
   function activeCategory() {
     return categories.find((c) => c.id === state.categoryId) || null;
@@ -275,6 +289,7 @@ export function initRecepten() {
   // ---- Tabs + subcategory chips -----------------------------------
 
   function renderTabs() {
+    const allTab = `<button type="button" class="rpt-tab" data-mode="all" role="tab" aria-selected="${state.mode === 'all'}">📚 Alles</button>`;
     const favTab = `<button type="button" class="rpt-tab" data-mode="favorites" role="tab" aria-selected="${state.mode === 'favorites'}">❤️ Favorieten</button>`;
     const categoryTabs = categories
       .map(
@@ -288,7 +303,7 @@ export function initRecepten() {
       .join('');
     const searchTab = `<button type="button" class="rpt-tab" data-mode="search" role="tab" aria-selected="${state.mode === 'search'}">🔎 Zoeken</button>`;
 
-    tabsEl.innerHTML = favTab + categoryTabs + searchTab;
+    tabsEl.innerHTML = allTab + favTab + categoryTabs + searchTab;
   }
 
   function renderSubcategoryChips() {
@@ -314,21 +329,7 @@ export function initRecepten() {
     searchInput.value = '';
     renderTabs();
     renderSubcategoryChips();
-    searchRowEl.classList.toggle('hidden', mode === 'favorites');
-
-    if (mode === 'favorites') {
-      renderFavoritesView();
-      return;
-    }
-
-    if (mode === 'search') {
-      searchInput.focus();
-      statusEl.textContent = 'Typ een zoekterm en druk op zoeken.';
-      resultsEl.innerHTML = '';
-      loadMoreBtn.classList.add('hidden');
-      return;
-    }
-
+    if (mode === 'search') searchInput.focus();
     runQuery({ replace: true });
   }
 
@@ -349,56 +350,180 @@ export function initRecepten() {
     return params;
   }
 
+  // "Alles": van elke categorie de volgende pagina, samengevoegd zonder dubbelen.
+  async function fetchAllPages(page) {
+    const types = page === 0 ? categories.map((c) => c.type) : pendingTypes;
+    const settled = [];
+    for (let i = 0; i < types.length; i += 4) {
+      settled.push(...await Promise.allSettled(types.slice(i, i + 4).map((type) => (
+        fetchRecipeList(workerUrl, new URLSearchParams({ page: String(page), type }))
+      ))));
+    }
+    if (settled.length && settled.every((r) => r.status === 'rejected')) throw settled[0].reason;
+
+    const lists = settled.map((r) => (r.status === 'fulfilled' && Array.isArray(r.value.recipes) ? r.value.recipes : []));
+    const next = types.filter((type, i) => {
+      const data = settled[i].status === 'fulfilled' ? settled[i].value : null;
+      if (!data || !lists[i].length) return false;
+      return data.count ? (page + 1) * lists[i].length < data.count : true;
+    });
+    // om en om, zodat niet eerst alle pasta en daarna alle rijst komt
+    const recipes = [];
+    for (let row = 0; lists.some((list) => row < list.length); row += 1) {
+      lists.forEach((list) => { if (row < list.length) recipes.push(list[row]); });
+    }
+    return { recipes, pending: next };
+  }
+
   async function runQuery({ replace }) {
+    suggestion.hide();
     if (state.mode === 'favorites') {
+      queryToken += 1;
       renderFavoritesView();
       return;
     }
-    if (state.loading) return;
-    state.loading = true;
+    const token = (queryToken += 1);
 
     if (replace) {
       resultsEl.innerHTML = '';
+      currentRecipes = [];
+      totalCount = 0;
+      hasMore = false;
+      fallbackUsed = false;
       state.page = 0;
     }
 
-    statusEl.textContent = 'Bezig met laden…';
     loadMoreBtn.classList.add('hidden');
+    if (state.mode === 'search' && !state.query) {
+      statusEl.textContent = 'Typ een zoekterm en druk op zoeken.';
+      return;
+    }
+    statusEl.textContent = 'Bezig met laden…';
 
     try {
-      const params = buildParams();
-      const data = await fetchRecipeList(workerUrl, params);
-      const recipes = Array.isArray(data.recipes) ? data.recipes : [];
-
-      if (recipes.length === 0) {
-        if (replace) {
-          resultsEl.innerHTML = '';
-          statusEl.textContent = 'Geen recepten gevonden. Probeer een andere subcategorie of zoekterm.';
-        } else {
-          statusEl.textContent = 'Geen recepten meer.';
-        }
-        loadMoreBtn.classList.add('hidden');
-        return;
+      let recipes;
+      if (state.mode === 'all' && !state.query) {
+        const result = await fetchAllPages(state.page);
+        if (token !== queryToken) return;
+        recipes = result.recipes;
+        pendingTypes = result.pending;
+        hasMore = pendingTypes.length > 0;
+      } else {
+        const data = await fetchRecipeList(workerUrl, buildParams());
+        if (token !== queryToken) return;
+        recipes = Array.isArray(data.recipes) ? data.recipes : [];
+        totalCount = Number(data.count) || 0;
+        fallbackUsed = fallbackUsed || Boolean(data.fallbackUsed);
+        hasMore = recipes.length > 0 && (!totalCount || currentRecipes.length + recipes.length < totalCount);
       }
 
-      recipes.forEach((recipe) => recipesById.set(recipe.id, recipe));
-      resultsEl.insertAdjacentHTML('beforeend', recipes.map(renderCard).join(''));
-      qsa('.fade-up', resultsEl).forEach((el) => el.classList.add('visible'));
-
-      const shownCount = resultsEl.children.length;
-      let statusText = `${shownCount} recept${shownCount === 1 ? '' : 'en'} getoond${data.count ? ` (van ${data.count.toLocaleString('nl-NL')} totaal)` : ''}.`;
-      if (data.fallbackUsed) statusText += ' Niets gevonden binnen deze categorie — er is op trefwoord gezocht.';
-      statusEl.textContent = statusText;
-      // "Meer laden" only while there is more to load: fewer shown than the total, and this page was full.
-      const more = data.count ? shownCount < data.count : recipes.length > 0;
-      loadMoreBtn.classList.toggle('hidden', !more);
+      const seen = new Set(currentRecipes.map((r) => r.id));
+      recipes.forEach((recipe) => {
+        if (seen.has(recipe.id)) return;
+        seen.add(recipe.id);
+        currentRecipes.push(recipe);
+      });
+      renderResults();
     } catch (error) {
+      if (token !== queryToken) return;
       console.error('Recepten worker error:', error);
       statusEl.textContent = `❌ Kon geen recepten ophalen (${error.message}). Probeer het later opnieuw.`;
-      loadMoreBtn.classList.add('hidden');
-    } finally {
-      state.loading = false;
     }
+  }
+
+  // ---- Sorteren + max. tijd / kcal (zelfde keuzes als op Recepten-Eigen en Recepten-AH) ----
+
+  const maxOf = (input) => { const n = parseInt(input.value, 10); return Number.isFinite(n) && n > 0 ? n : null; };
+  const numOf = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+
+  function passesMax(recipe) {
+    const maxMinutes = maxOf(maxMinutesInput);
+    const maxKcal = maxOf(maxKcalInput);
+    const time = numOf(recipe.cookTimeMinutes);
+    const kcal = numOf(recipe.kcal);
+    return (maxMinutes === null || (time !== null && time <= maxMinutes))
+      && (maxKcal === null || (kcal !== null && kcal <= maxKcal));
+  }
+
+  function renderResults() {
+    suggestion.hide();
+    currentRecipes.forEach((recipe) => recipesById.set(recipe.id, recipe));
+    qs('#reptFilterFast', root)?.classList.toggle('is-active', maxOf(maxMinutesInput) !== null);
+    qs('#reptFilterLight', root)?.classList.toggle('is-active', maxOf(maxKcalInput) !== null);
+
+    let list = currentRecipes.filter(passesMax);
+    const key = sortSelect.value;
+    const valueOf = { time: (r) => numOf(r.cookTimeMinutes), kcal: (r) => numOf(r.kcal) }[key];
+    if (valueOf) {
+      list.sort((x, y) => {
+        const a = valueOf(x);
+        const b = valueOf(y);
+        if (a === null && b === null) return 0;
+        if (a === null) return 1;
+        if (b === null) return -1;
+        return a - b;
+      });
+    } else if (key === 'title') {
+      list.sort((x, y) => String(x.title).localeCompare(String(y.title), 'nl', { sensitivity: 'base' }));
+    }
+
+    resultsEl.innerHTML = list.map(renderCard).join('');
+    qsa('.fade-up', resultsEl).forEach((el) => el.classList.add('visible'));
+    loadMoreBtn.classList.toggle('hidden', state.mode === 'favorites' || !hasMore);
+
+    if (list.length === 0) {
+      statusEl.textContent = NO_RESULTS_TEXT;
+      offerSuggestion();
+      return;
+    }
+    if (state.mode === 'favorites') {
+      statusEl.textContent = `${list.length} favoriet${list.length === 1 ? '' : 'en'}.`;
+      return;
+    }
+    let text = `${list.length} recept${list.length === 1 ? '' : 'en'} getoond${totalCount ? ` (van ${totalCount.toLocaleString('nl-NL')} totaal)` : ''}.`;
+    if (fallbackUsed) text += ' Niets gevonden binnen deze categorie — er is op trefwoord gezocht.';
+    statusEl.textContent = text;
+  }
+
+  // Titels die dit apparaat al eens heeft opgehaald: daaruit komt "Bedoeld u: …".
+  function knownTexts() {
+    const texts = [...recipesById.values(), ...favorites].map((r) => r.title);
+    categories.forEach((c) => texts.push(c.label, ...(c.subcategories || []).map((s) => s.query)));
+    try {
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (!key?.startsWith(`${CLIENT_CACHE_PREFIX}list:`)) continue;
+        (JSON.parse(localStorage.getItem(key)).payload.recipes || []).forEach((r) => texts.push(r.title));
+      }
+    } catch { /* geen opslag: dan alleen wat op het scherm stond */ }
+    return texts;
+  }
+
+  async function offerSuggestion() {
+    if (!state.query) return;
+    const token = queryToken;
+    const query = state.query;
+    const better = await suggestQuery(query, knownTexts(), async (candidate) => {
+      if (token !== queryToken) return false;
+      if (state.mode === 'favorites') {
+        const words = queryWords(candidate);
+        return favorites.some((r) => passesMax(r) && words.every((w) => normalizeText(`${r.title} ${r.category || ''}`).includes(w)));
+      }
+      const previous = state.query;
+      const page = state.page;
+      state.query = candidate;
+      state.page = 0;
+      const params = buildParams();
+      state.query = previous;
+      state.page = page;
+      try {
+        const data = await fetchRecipeList(workerUrl, params);
+        return (data.recipes || []).some(passesMax);
+      } catch {
+        return false;
+      }
+    });
+    if (better && token === queryToken && query === state.query) suggestion.show(better);
   }
 
   // ---- Rendering: cards ---------------------------------------------
@@ -458,17 +583,19 @@ export function initRecepten() {
     }
   }
 
+  // Favorieten: zelfde zoekbalk, sortering en filters als de andere tabbladen.
   function renderFavoritesView() {
+    suggestion.hide();
     loadMoreBtn.classList.add('hidden');
     if (favorites.length === 0) {
       resultsEl.innerHTML = '';
       statusEl.textContent = 'Nog geen favorieten opgeslagen — klik op het hartje bij een recept.';
       return;
     }
-    favorites.forEach((recipe) => recipesById.set(recipe.id, recipe));
-    resultsEl.innerHTML = favorites.map(renderCard).join('');
-    qsa('.fade-up', resultsEl).forEach((el) => el.classList.add('visible'));
-    statusEl.textContent = `${favorites.length} favoriet${favorites.length === 1 ? '' : 'en'}.`;
+    const words = queryWords(state.query);
+    currentRecipes = favorites.filter((r) => words.every((w) => normalizeText(`${r.title} ${r.category || ''}`).includes(w)));
+    totalCount = 0;
+    renderResults();
   }
 
   function updateFavoriteButtonsFor(id) {
@@ -620,12 +747,6 @@ export function initRecepten() {
 
   function triggerSearch() {
     state.query = searchInput.value.trim();
-    if (state.mode === 'search' && !state.query) {
-      statusEl.textContent = 'Typ een zoekterm en druk op zoeken.';
-      resultsEl.innerHTML = '';
-      loadMoreBtn.classList.add('hidden');
-      return;
-    }
     runQuery({ replace: true });
   }
 
@@ -733,50 +854,16 @@ export function initRecepten() {
   // ---- Initial load --------------------------------------------------
   // Favorites are fetched in parallel instead of awaited first: a slow or
   // failing favorites request must never hold up the recipe grid itself.
-  // ---- Sorteren + max. tijd / kcal (zelfde keuzes als op Recepten-Eigen en Recepten-AH) ----
-  // De kaarten komen in delen binnen ("Meer laden"); daarom wordt er gesorteerd (CSS-volgorde) en gefilterd (verbergen) op de kaarten die er
-  // nu staan, en gebeurt dat opnieuw zodra er kaarten bijkomen of verdwijnen.
-  const sortSelect = qs('#reptSortSelect', root);
-  const sortRowEl = qs('#reptSortRow', root);
-  const maxMinutesInput = qs('#reptMaxMinutes', root);
-  const maxKcalInput = qs('#reptMaxKcal', root);
-  const maxOf = (input) => { const n = parseInt(input.value, 10); return Number.isFinite(n) && n > 0 ? n : null; };
-  const numOf = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
-  let applying = false;
-  function applyListView() {
-    if (applying) return;
-    applying = true;
-    const maxMinutes = maxOf(maxMinutesInput);
-    const maxKcal = maxOf(maxKcalInput);
-    qs('#reptFilterFast', root)?.classList.toggle('is-active', maxMinutes !== null);
-    qs('#reptFilterLight', root)?.classList.toggle('is-active', maxKcal !== null);
-    const key = sortSelect.value;
-    const cards = [...resultsEl.querySelectorAll('.rpt-card')];
-    const info = cards.map((card, index) => {
-      const r = recipesById.get(card.dataset.id) || {};
-      return { card, index, title: String(r.title || ''), time: numOf(r.cookTimeMinutes), kcal: numOf(r.kcal) };
-    });
-    const valueOf = { time: (x) => x.time, kcal: (x) => x.kcal }[key];
-    let sorted = info.slice();
-    if (valueOf) sorted.sort((x, y) => { const a = valueOf(x); const b = valueOf(y); if (a === null && b === null) return x.index - y.index; if (a === null) return 1; if (b === null) return -1; return a - b || x.index - y.index; });
-    else if (key === 'title') sorted.sort((x, y) => x.title.localeCompare(y.title, 'nl', { sensitivity: 'base' }));
-    const rank = new Map(sorted.map((x, i) => [x.card, i]));
-    info.forEach((x) => {
-      x.card.style.order = key === 'default' ? '' : String(rank.get(x.card));
-      const hide = (maxMinutes !== null && !(x.time !== null && x.time <= maxMinutes)) || (maxKcal !== null && !(x.kcal !== null && x.kcal <= maxKcal));
-      x.card.hidden = hide;
-      x.card.style.display = hide ? 'none' : '';
-    });
-    applying = false;
+  // Sorteren/filteren tekent opnieuw wat er geladen is.
+  function rerender() {
+    if (state.mode === 'favorites') renderFavoritesView();
+    else if (state.mode !== 'search' || state.query) renderResults();
   }
-  new MutationObserver(applyListView).observe(resultsEl, { childList: true });
-  sortSelect.addEventListener('change', applyListView);
-  maxMinutesInput.addEventListener('input', applyListView);
-  maxKcalInput.addEventListener('input', applyListView);
+  sortSelect.addEventListener('change', rerender);
+  maxMinutesInput.addEventListener('input', rerender);
+  maxKcalInput.addEventListener('input', rerender);
   preventNumberInputScroll(maxMinutesInput);
   preventNumberInputScroll(maxKcalInput);
-  const syncSortRowVisibility = () => sortRowEl.classList.toggle('hidden', state.mode === 'favorites');
-  new MutationObserver(syncSortRowVisibility).observe(resultsEl, { childList: true });
 
   (function init() {
     pruneClientCache();

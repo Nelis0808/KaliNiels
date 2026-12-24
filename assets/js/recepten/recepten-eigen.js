@@ -11,6 +11,7 @@
 //       id, title, description,
 //       categories: ['Pasta', 'Zondagmiddag'],  <- vrije tekst; snelkeuze uit config
 //       course,                                 <- soort gerecht: hoofdgerecht | voorgerecht | ... | anders
+//       courses: ['hoofdgerecht', 'lunch'],     <- alle soorten; course = de eerste (oude recepten hebben alleen course)
 //       minutes, kcal,                          <- bereidingsduur (min), kcal PER PERSOON (of null)
 //       rating,                                 <- 0 (geen) t/m 5
 //       favorite,                               <- true/false
@@ -45,10 +46,10 @@ import { setupPhotoField } from '../modules/photo-field.js';
 import { newId, safeUrl, safeImage, resizeImage } from '../modules/catalog-utils.js';
 import { setupRecipeToList } from './recipe-to-list.js';
 import { heartHtml, setHeart } from './recipe-heart.js';
+import { NO_RESULTS_TEXT, SERVINGS_STORAGE_KEY, normalizeText, queryWords, suggestQuery, createSuggestion } from './recipe-search.js';
 
 const POLL_INTERVAL_MS = 15000;
 const LOCAL_KEY = 'eigen-recepten-data-v1';
-const SERVINGS_STORAGE_KEY = 'eigen-recepten-personen';
 const MAX_ORIGINAL_UPLOAD_BYTES = 15 * 1024 * 1024;
 const RESIZE_MAX_DIMENSION = 640;
 const MIN_SERVINGS = 1;
@@ -68,6 +69,7 @@ const COURSES = [
   { id: 'anders', label: 'Anders', emoji: '✨' },
 ];
 const COURSE_BY_ID = new Map(COURSES.map((course) => [course.id, course]));
+const MULTI_COURSE = 'multi'; // de optie "Meerdere selecteren…" onder "Anders"
 
 const UNITS = ['g', 'kg', 'ml', 'dl', 'cl', 'l', 'el', 'tl', 'kopje', 'stuk', 'stuks', 'teen', 'blik', 'pak', 'zakje', 'bosje', 'plak', 'handje', 'snufje', 'scheut'];
 
@@ -134,8 +136,6 @@ const numberOrNull = (value, max) => {
   return Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), max) : null;
 };
 
-const normalizeText = (value) => String(value ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-
 // ---- Een recept schoonmaken (uit opslag/Worker of formulier) -----------
 
 function normalizeRecipe(raw) {
@@ -146,12 +146,16 @@ function normalizeRecipe(raw) {
     const label = String(c ?? '').trim().slice(0, 30);
     if (label && !categories.some((x) => x.toLowerCase() === label.toLowerCase())) categories.push(label);
   });
+  const chosen = Array.isArray(r.courses) && r.courses.length ? r.courses : [r.course];
+  let courses = COURSES.map((c) => c.id).filter((id) => chosen.includes(id));
+  if (!courses.length) courses = ['hoofdgerecht'];
   return {
     id: r.id ? String(r.id) : newId(),
     title: String(r.title || '').trim().slice(0, 120) || 'Recept',
     description: String(r.description || '').slice(0, 1500),
     categories,
-    course: COURSE_BY_ID.has(r.course) ? r.course : 'hoofdgerecht',
+    course: courses[0],
+    courses,
     minutes: numberOrNull(r.minutes, 2880),
     kcal: numberOrNull(r.kcal, 5000),
     rating: Number.isFinite(rating) ? Math.min(5, Math.max(0, rating)) : 0,
@@ -198,6 +202,8 @@ export function initEigenRecepten() {
   const presetCategories = (siteConfig.ownRecipes?.categories || siteConfig.recipes?.categories || [])
     .map((c) => ({ label: String(c.label || '').trim(), emoji: c.emoji || '' }))
     .filter((c) => c.label);
+  // Zelfde tabbladen + subcategorieën als op AH en Elders.
+  const sharedCategories = siteConfig.ownRecipes?.categories || siteConfig.recipes?.categories || [];
   const emojiForCategory = (label) => presetCategories.find((c) => c.label.toLowerCase() === String(label).toLowerCase())?.emoji || '';
 
   // ---- Elementen ------------------------------------------------------
@@ -214,6 +220,13 @@ export function initEigenRecepten() {
   const servingsDefaultEl = qs('#rpeServingsDefault', root);
   const statusEl = qs('#rpeStatus', root);
   const resultsEl = qs('#rpeResults', root);
+  const searchBtn = qs('#rpeSearchBtn', root);
+  const subcatsEl = qs('#rpeSubcats', root);
+  const suggestion = createSuggestion(statusEl, (text) => {
+    searchEl.value = text;
+    view.query = text;
+    render();
+  });
 
   const detail = {
     overlay: document.getElementById('rpeDetailOverlay'),
@@ -245,6 +258,8 @@ export function initEigenRecepten() {
     categoryNew: document.getElementById('rpeFCategoryNew'),
     categoryAdd: document.getElementById('rpeFCategoryAdd'),
     course: document.getElementById('rpeFCourse'),
+    courseMultiField: document.getElementById('rpeFCourseMultiField'),
+    courseMulti: document.getElementById('rpeFCourseMulti'),
     minutes: document.getElementById('rpeFMinutes'),
     kcal: document.getElementById('rpeFKcal'),
     servings: document.getElementById('rpeFServings'),
@@ -267,7 +282,7 @@ export function initEigenRecepten() {
   let savePending = false;
   let loadedOnce = false;
 
-  const view = { tab: 'all', query: '', sort: 'newest', course: 'all', maxMinutes: null, maxKcal: null }; // maxMinutes/maxKcal: door jou ingevuld, null = geen filter
+  const view = { tab: 'all', sub: 'all', query: '', sort: 'newest', course: 'all', maxMinutes: null, maxKcal: null }; // maxMinutes/maxKcal: door jou ingevuld, null = geen filter
   let defaultServings = loadDefaultServings(); // aantal personen waarmee elk recept opent (standaard 4)
 
   let detailId = null;
@@ -296,6 +311,7 @@ export function initEigenRecepten() {
 
   const findRecipe = (id) => data.recipes.find((r) => r.id === id);
   const courseLabel = (id) => COURSE_BY_ID.get(id)?.label || 'Hoofdgerecht';
+  const courseEmoji = (id) => COURSE_BY_ID.get(id)?.emoji || '🍽️';
 
   function setStatus(text, isError = false) {
     statusEl.textContent = text;
@@ -369,58 +385,70 @@ export function initEigenRecepten() {
 
   // ---- Filteren + sorteren + tonen ---------------------------------------
 
-  function categoryTabs() {
-    const counts = new Map(); // label (lowercase) -> { label, count }
+  // Eigen categorieën die niet in de vaste lijst staan krijgen hun eigen tabblad.
+  function customCategories() {
+    const known = new Set(sharedCategories.map((c) => c.label.toLowerCase()));
+    const extra = new Map(); // label (lowercase) -> label
     data.recipes.forEach((recipe) => recipe.categories.forEach((label) => {
       const key = label.toLowerCase();
-      const entry = counts.get(key) || { label, count: 0 };
-      entry.count += 1;
-      counts.set(key, entry);
+      if (!known.has(key)) extra.set(key, label);
     }));
-    const presetOrder = (label) => {
-      const i = presetCategories.findIndex((c) => c.label.toLowerCase() === label.toLowerCase());
-      return i === -1 ? Infinity : i;
-    };
-    return [...counts.values()].sort((a, b) => presetOrder(a.label) - presetOrder(b.label) || a.label.localeCompare(b.label, 'nl'));
+    return [...extra.values()].sort((a, b) => a.localeCompare(b, 'nl'));
   }
+
+  const activeCategory = () => sharedCategories.find((c) => `cat:${c.label.toLowerCase()}` === view.tab) || null;
 
   function renderTabs() {
-    const categories = categoryTabs();
-    // Een categorie die niet meer bestaat (laatste recept verwijderd) kan niet "actief" blijven.
-    if (view.tab.startsWith('cat:') && !categories.some((c) => `cat:${c.label.toLowerCase()}` === view.tab)) view.tab = 'all';
+    const custom = customCategories();
+    const all = [
+      ...sharedCategories.map((c) => ({ label: c.label, emoji: c.emoji })),
+      ...custom.map((label) => ({ label, emoji: emojiForCategory(label) })),
+    ];
+    // Een eigen categorie die niet meer bestaat kan niet "actief" blijven.
+    if (view.tab.startsWith('cat:') && !all.some((c) => `cat:${c.label.toLowerCase()}` === view.tab)) view.tab = 'all';
 
-    const favCount = data.recipes.filter((r) => r.favorite).length;
-    const tab = (id, label, selected) => `<button type="button" class="rpt-tab" role="tab" data-tab="${escapeHtml(id)}" aria-selected="${selected}">${label}</button>`;
+    const tab = (id, label) => `<button type="button" class="rpt-tab" role="tab" data-tab="${escapeHtml(id)}" aria-selected="${view.tab === id}">${label}</button>`;
     tabsEl.innerHTML = [
-      tab('all', `📚 Alles (${data.recipes.length})`, view.tab === 'all'),
-      tab('favorites', `❤️ Favorieten (${favCount})`, view.tab === 'favorites'),
-      ...categories.map((c) => {
-        const id = `cat:${c.label.toLowerCase()}`;
-        const emoji = emojiForCategory(c.label);
-        return tab(id, `${emoji ? `${escapeHtml(emoji)} ` : ''}${escapeHtml(c.label)} (${c.count})`, view.tab === id);
-      }),
+      tab('all', '📚 Alles'),
+      tab('favorites', '❤️ Favorieten'),
+      ...all.map((c) => tab(`cat:${c.label.toLowerCase()}`, `${c.emoji ? `${escapeHtml(c.emoji)} ` : ''}${escapeHtml(c.label)}`)),
+      tab('search', '🔎 Zoeken'),
     ].join('');
+
+    const subs = activeCategory()?.subcategories || [];
+    subcatsEl.classList.toggle('hidden', !subs.length);
+    const chip = (id, label) => `<button type="button" class="rpt-chip" data-subcategory="${escapeHtml(id)}" aria-selected="${view.sub === id}">${escapeHtml(label)}</button>`;
+    subcatsEl.innerHTML = subs.length ? chip('all', 'Alles') + subs.map((s) => chip(s.id, s.label)).join('') : '';
   }
 
-  function matchesQuery(recipe) {
-    const words = normalizeText(view.query).split(/\s+/).filter(Boolean);
-    if (words.length === 0) return true;
-    const haystack = normalizeText([
-      recipe.title, recipe.description, courseLabel(recipe.course), ...recipe.categories,
+  function haystackOf(recipe) {
+    return normalizeText([
+      recipe.title, recipe.description, ...recipe.courses.map(courseLabel), ...recipe.categories,
       ...recipe.ingredients.map((i) => i.name),
     ].join(' '));
-    return words.every((word) => haystack.includes(word));
+  }
+
+  function matchesQuery(recipe, query = view.query) {
+    const haystack = haystackOf(recipe);
+    return queryWords(query).every((word) => haystack.includes(word));
+  }
+
+  // Alles behalve de zoekterm: tabblad, subcategorie, soort gerecht en maxima.
+  function passesFilters(recipe) {
+    if (view.tab === 'favorites' && !recipe.favorite) return false;
+    if (view.tab.startsWith('cat:')) {
+      if (!recipe.categories.some((c) => `cat:${c.toLowerCase()}` === view.tab)) return false;
+      const sub = activeCategory()?.subcategories?.find((s) => s.id === view.sub);
+      if (sub && !matchesQuery(recipe, sub.query)) return false;
+    }
+    if (view.course !== 'all' && !recipe.courses.includes(view.course)) return false;
+    if (view.maxMinutes !== null && !(recipe.minutes !== null && recipe.minutes <= view.maxMinutes)) return false;
+    if (view.maxKcal !== null && !(recipe.kcal !== null && recipe.kcal <= view.maxKcal)) return false;
+    return true;
   }
 
   function visibleRecipes() {
-    let list = data.recipes.filter((recipe) => {
-      if (view.tab === 'favorites' && !recipe.favorite) return false;
-      if (view.tab.startsWith('cat:') && !recipe.categories.some((c) => `cat:${c.toLowerCase()}` === view.tab)) return false;
-      if (view.course !== 'all' && recipe.course !== view.course) return false;
-      if (view.maxMinutes !== null && !(recipe.minutes !== null && recipe.minutes <= view.maxMinutes)) return false;
-      if (view.maxKcal !== null && !(recipe.kcal !== null && recipe.kcal <= view.maxKcal)) return false;
-      return matchesQuery(recipe);
-    });
+    let list = data.recipes.filter((recipe) => passesFilters(recipe) && matchesQuery(recipe));
 
     const byNumber = (get, direction) => (x, y) => {
       const a = get(x);
@@ -443,13 +471,13 @@ export function initEigenRecepten() {
 
   function fallbackEmoji(recipe) {
     const fromCategory = recipe.categories.map(emojiForCategory).find(Boolean);
-    return fromCategory || COURSE_BY_ID.get(recipe.course)?.emoji || '🍽️';
+    return fromCategory || courseEmoji(recipe.course);
   }
 
   function renderCard(recipe) {
     const fav = recipe.favorite;
     const tagBits = [...recipe.categories];
-    if (recipe.course !== 'hoofdgerecht') tagBits.push(courseLabel(recipe.course));
+    if (recipe.courses.join() !== 'hoofdgerecht') tagBits.push(...recipe.courses.map(courseLabel));
     const metaBits = [];
     if (recipe.minutes !== null) metaBits.push(`⏱️ ${recipe.minutes} min`);
     if (recipe.kcal !== null) metaBits.push(`🔥 ${recipe.kcal} kcal`);
@@ -474,6 +502,13 @@ export function initEigenRecepten() {
     renderTabs();
     sortEl.value = view.sort;
     courseFilterEl.value = view.course;
+    suggestion.hide();
+
+    if (view.tab === 'search' && !view.query) {
+      resultsEl.innerHTML = '';
+      setStatus('Typ een zoekterm en druk op zoeken.');
+      return;
+    }
 
     const total = data.recipes.length;
     if (total === 0) {
@@ -485,9 +520,9 @@ export function initEigenRecepten() {
     const list = visibleRecipes();
     if (list.length === 0) {
       resultsEl.innerHTML = '';
-      setStatus(view.tab === 'favorites' && !view.query && view.maxMinutes === null && view.maxKcal === null && view.course === 'all'
-        ? 'Nog geen favorieten — klik op het hartje bij een recept.'
-        : 'Geen recepten gevonden. Pas je zoekterm of filters aan.');
+      const noFavorites = view.tab === 'favorites' && !data.recipes.some((r) => r.favorite);
+      setStatus(noFavorites ? 'Nog geen favorieten — klik op het hartje bij een recept.' : NO_RESULTS_TEXT);
+      offerSuggestion();
       return;
     }
 
@@ -499,6 +534,15 @@ export function initEigenRecepten() {
       if (missing) text += ` ${missing} zonder ${view.sort === 'kcal' ? 'kcal-gegevens' : 'tijd'} staan onderaan.`;
     }
     setStatus(text);
+  }
+
+  async function offerSuggestion() {
+    if (!view.query) return;
+    const query = view.query;
+    const pool = data.recipes.filter(passesFilters);
+    const texts = pool.map((r) => [r.title, r.description, ...r.categories, ...r.ingredients.map((i) => i.name)].join(' '));
+    const better = await suggestQuery(query, texts, (candidate) => pool.some((r) => matchesQuery(r, candidate)));
+    if (better && query === view.query) suggestion.show(better);
   }
 
   // ---- Favoriet ------------------------------------------------------------
@@ -578,7 +622,7 @@ export function initEigenRecepten() {
     const bits = [];
     if (recipe.minutes !== null) bits.push(`⏱️ ${recipe.minutes} min`);
     if (recipe.kcal !== null) bits.push(`🔥 ${recipe.kcal} kcal p.p.`);
-    bits.push(`${COURSE_BY_ID.get(recipe.course)?.emoji || '🍽️'} ${courseLabel(recipe.course)}`);
+    bits.push(...recipe.courses.map((id) => `${courseEmoji(id)} ${courseLabel(id)}`));
     if (recipe.categories.length) bits.push(`🏷️ ${recipe.categories.join(', ')}`);
     if (recipe.rating) bits.push(`⭐ ${recipe.rating}/5`);
     detail.meta.innerHTML = bits.map((bit) => `<span class="rpt-meta-pill">${escapeHtml(bit)}</span>`).join('');
@@ -651,7 +695,7 @@ export function initEigenRecepten() {
 
   function formSnapshot() {
     return JSON.stringify([
-      formEl.name.value, formEl.description.value, form.categories, formEl.course.value, formEl.minutes.value,
+      formEl.name.value, formEl.description.value, form.categories, formEl.course.value, form.courses, formEl.minutes.value,
       formEl.kcal.value, formEl.servings.value, form.rating, form.favorite, form.ingredients, form.steps,
       formEl.source.value, form.imageKeep, Boolean(photoCtl?.getFile()),
     ]);
@@ -673,6 +717,13 @@ export function initEigenRecepten() {
     if (index === -1) form.categories.push(label);
     else form.categories.splice(index, 1);
     renderFormCategories();
+  }
+
+  // Soort gerecht: één keuze via de lijst, of meerdere via de knoppen eronder.
+  function renderFormCourses() {
+    const multi = formEl.course.value === MULTI_COURSE;
+    formEl.courseMultiField.classList.toggle('hidden', !multi);
+    formEl.courseMulti.innerHTML = COURSES.map((c) => `<button type="button" class="rpt-chip rpe-chip" data-course="${c.id}" aria-pressed="${form.courses.includes(c.id)}">${escapeHtml(c.emoji)} ${escapeHtml(c.label)}</button>`).join('');
   }
 
   function renderFormRating() {
@@ -734,6 +785,7 @@ export function initEigenRecepten() {
       id: existing?.id || null,
       addedAt: existing?.addedAt || 0,
       categories: existing ? [...existing.categories] : [],
+      courses: existing ? [...existing.courses] : [COURSES[0].id],
       rating: existing?.rating || 0,
       favorite: existing?.favorite || false,
       ingredients: (existing?.ingredients || []).map((i) => ({
@@ -753,7 +805,7 @@ export function initEigenRecepten() {
     formEl.save.textContent = existing ? 'Opslaan' : 'Recept toevoegen';
     formEl.name.value = existing?.title || '';
     formEl.description.value = existing?.description || '';
-    formEl.course.value = existing?.course || COURSES[0].id;
+    formEl.course.value = form.courses.length > 1 ? MULTI_COURSE : form.courses[0];
     formEl.minutes.value = existing?.minutes ?? '';
     formEl.kcal.value = existing?.kcal ?? '';
     formEl.servings.value = existing?.servings ?? 4;
@@ -763,6 +815,7 @@ export function initEigenRecepten() {
     formEl.save.disabled = false;
 
     renderFormCategories();
+    renderFormCourses();
     renderFormRating();
     renderFormIngredients();
     renderFormSteps();
@@ -824,6 +877,9 @@ export function initEigenRecepten() {
     const rawSource = formEl.source.value.trim();
     if (rawSource && !safeUrl(rawSource)) return showFormError('Die link werkt niet: begin met https://', formEl.source);
 
+    const courses = formEl.course.value === MULTI_COURSE ? form.courses : [formEl.course.value];
+    if (!courses.length) return showFormError('Kies minstens één soort gerecht.', formEl.course);
+
     formEl.save.disabled = true;
     formEl.error.textContent = '';
 
@@ -845,7 +901,7 @@ export function initEigenRecepten() {
       title,
       description: formEl.description.value.trim(),
       categories: form.categories,
-      course: formEl.course.value,
+      courses,
       minutes: formEl.minutes.value,
       kcal: formEl.kcal.value,
       rating: form.rating,
@@ -889,7 +945,20 @@ export function initEigenRecepten() {
 
   // Opties van de selects (soort gerecht)
   courseFilterEl.insertAdjacentHTML('beforeend', COURSES.map((c) => `<option value="${c.id}">${escapeHtml(c.emoji)} ${escapeHtml(c.label)}</option>`).join(''));
-  formEl.course.innerHTML = COURSES.map((c) => `<option value="${c.id}">${escapeHtml(c.emoji)} ${escapeHtml(c.label)}</option>`).join('');
+  formEl.course.innerHTML = COURSES.map((c) => `<option value="${c.id}">${escapeHtml(c.emoji)} ${escapeHtml(c.label)}</option>`).join('')
+    + `<option value="${MULTI_COURSE}">☑️ Meerdere selecteren…</option>`;
+  formEl.course.addEventListener('change', () => {
+    if (formEl.course.value !== MULTI_COURSE) form.courses = [formEl.course.value];
+    renderFormCourses();
+  });
+  formEl.courseMulti.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-course]');
+    if (!chip) return;
+    const id = chip.dataset.course;
+    form.courses = COURSES.map((c) => c.id).filter((c) => (c === id ? !form.courses.includes(c) : form.courses.includes(c)));
+    renderFormCourses();
+    formEl.courseMulti.querySelector(`[data-course="${id}"]`)?.focus();
+  });
   formEl.units.innerHTML = UNITS.map((unit) => `<option value="${escapeHtml(unit)}"></option>`).join('');
 
   servingsDefaultEl.value = defaultServings;
@@ -905,10 +974,21 @@ export function initEigenRecepten() {
     const tab = event.target.closest('.rpt-tab');
     if (!tab) return;
     view.tab = tab.dataset.tab;
+    view.sub = 'all';
+    render();
+    if (view.tab === 'search') searchEl.focus();
+  });
+  subcatsEl.addEventListener('click', (event) => {
+    const chip = event.target.closest('.rpt-chip');
+    if (!chip) return;
+    view.sub = chip.dataset.subcategory;
     render();
   });
 
-  searchEl.addEventListener('input', debounce(() => { view.query = searchEl.value.trim(); render(); }, 200));
+  const runSearch = () => { view.query = searchEl.value.trim(); render(); };
+  searchEl.addEventListener('input', debounce(runSearch, 200));
+  searchEl.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); runSearch(); } });
+  searchBtn.addEventListener('click', runSearch);
   sortEl.addEventListener('change', () => { view.sort = sortEl.value; render(); });
   courseFilterEl.addEventListener('change', () => { view.course = courseFilterEl.value; render(); });
   // Max. minuten / kcal: je typt zelf het maximum; leeg of 0 = geen filter

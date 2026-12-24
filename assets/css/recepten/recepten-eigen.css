@@ -156,18 +156,21 @@
 }
 
 .rpe-inline {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); /* invulvak 2/3, knop 1/3 */
   gap: var(--space-3);
-  align-items: center;
+  align-items: stretch;
 }
 
 .rpe-inline > * {
-  flex: 1 1 0;
   min-width: 0;
+  height: 46px;
+  margin: 0;
 }
 
 .rpe-inline .rpe-inline-btn {
   width: 100%;
+  justify-content: center;
 }
 
 /* Soort gerecht en Bereidingsduur (en de rest van dat blok): zelfde formaat vak, ook het pijltje van de keuzelijst */
@@ -312,6 +315,7 @@
 .rpe-ing-row {
   display: flex;
   flex-direction: column;
+  align-items: stretch; /* .rpe-row zet "start": daardoor bleef het ingrediëntvak smal */
   gap: var(--space-2);
 }
 
@@ -334,6 +338,16 @@
   width: 100%;
 }
 
+.rpe-form .rpe-ing-top input {
+  height: 46px;
+  margin: 0;
+}
+
+.rpe-ing-top .rpe-icon {
+  width: 46px;
+  height: 46px;
+}
+
 /* Knoppen die even hoog zijn als de invulvakken ("Toevoegen", "Stap toevoegen") */
 .rpe-inline-btn {
   min-height: 44px;
@@ -350,6 +364,15 @@
 
 .rpe-step-row {
   grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+
+.rpe-step-row textarea {
+  margin: 0;
+}
+
+.rpe-step-row .rpe-icon {
+  height: 100%;
 }
 
 .rpe-step-nr {
@@ -521,11 +544,6 @@
   .rpe-grid,
   .rpe-grid-2 {
     grid-template-columns: 1fr;
-  }
-
-  .rpe-inline {
-    flex-direction: column;
-    align-items: stretch;
   }
 }
 
