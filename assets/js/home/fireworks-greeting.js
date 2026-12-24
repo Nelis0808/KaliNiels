@@ -139,12 +139,18 @@ function createDock(theme, burnSeconds, onIgnite) {
   let held = false; // muis in beeld of vinger op het scherm
 
   function follow(event) {
-    flame = { x: event.clientX, y: event.clientY };
+    const point = event.touches?.[0] || event.changedTouches?.[0] || event;
+    flame = { x: point.clientX, y: point.clientY };
     held = true;
   }
   const lift = (event) => { if (event.pointerType !== 'mouse') held = false; };
   const leave = (event) => { if (!event.relatedTarget) held = false; };
-  const listeners = [['pointermove', follow], ['pointerdown', follow], ['pointerup', lift], ['pointercancel', lift], ['pointerout', leave]];
+  const stopTouch = () => { held = false; };
+  const listeners = [
+    ['pointermove', follow], ['pointerdown', follow], ['pointerup', lift], ['pointercancel', lift], ['pointerout', leave],
+    ['mousemove', follow], ['mouseout', leave],
+    ['touchstart', follow], ['touchmove', follow], ['touchend', stopTouch], ['touchcancel', stopTouch],
+  ];
   listeners.forEach(([type, handler]) => window.addEventListener(type, handler, { passive: true }));
 
   function paintFlame(t, dt) {
@@ -218,14 +224,19 @@ function createDock(theme, burnSeconds, onIgnite) {
 
   // Aansteken: de vlam raakt het uiteinde van de lont
   function track(event) {
+    const point = event.touches?.[0] || event.changedTouches?.[0] || event;
     const box = canvas.getBoundingClientRect();
-    const x = event.clientX - box.left;
-    const y = event.clientY - box.top;
+    const x = point.clientX - box.left;
+    const y = point.clientY - box.top;
     if (burn < 0 && Math.hypot(x - path[0].x, y - path[0].y) < 30) ignite();
   }
 
   canvas.addEventListener('pointermove', track);
   canvas.addEventListener('pointerdown', track);
+  canvas.addEventListener('mousemove', track);
+  canvas.addEventListener('mousedown', track);
+  canvas.addEventListener('touchstart', track, { passive: true });
+  canvas.addEventListener('touchmove', track, { passive: true });
   canvas.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ignite(); }
   });
