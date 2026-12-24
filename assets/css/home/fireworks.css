@@ -17,6 +17,15 @@ body.fw-lock { overflow: hidden; }
 }
 .fw-dock { --base: #0a1030; }
 .fw-dock.fw-chinese { --base: #2a0509; }
+/* Vlam van de aansteker: over de hele hoogte van het kleurverloop */
+.fw-flame {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: 100%;
+  height: 480px;
+  pointer-events: none;
+  z-index: calc(var(--z-lightbox) + 3);
+}
 /* Kleurverloop loopt ver boven de balk door en vangt geen klikken */
 .fw-veil {
   position: absolute;

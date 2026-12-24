@@ -67,7 +67,14 @@ const button = (label, className, onClick) => {
   return el;
 };
 
-function drawFlame(ctx, x, y, t) {
+function drawFlame(ctx, x, y, t, strength) {
+  if (strength <= 0.01) return;
+  const size = 0.4 + 0.6 * strength;
+  ctx.save();
+  ctx.globalAlpha = strength;
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  ctx.translate(-x, -y);
   const sway = Math.sin(t * 9) * 2 + Math.sin(t * 23) * 1.2;
   const tall = 34 + Math.sin(t * 17) * 4;
   // lucifer
@@ -94,6 +101,7 @@ function drawFlame(ctx, x, y, t) {
   layer(13, tall, 'rgba(255,106,0,.92)');
   layer(8, tall * 0.68, '#ffc233');
   layer(4, tall * 0.38, '#fff6c8');
+  ctx.restore();
 }
 
 // Het vuurwerk met lont onderaan het scherm
@@ -115,10 +123,49 @@ function createDock(theme, burnSeconds, onIgnite) {
   let launched = false;
   let waitTimer = null;
   let almostTimer = null;
-  let pointer = null;
   let sparks = [];
   let alive = true;
   let last = performance.now();
+
+  // Eigen laag die nergens klikken vangt. De sterkte volgt hetzelfde
+  // verloop als de kleur: vol onderaan, naar niets waar die verdwijnt.
+  const flameCanvas = document.createElement('canvas');
+  flameCanvas.className = 'fw-flame';
+  flameCanvas.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(flameCanvas);
+  const flameCtx = flameCanvas.getContext('2d');
+  let flame = null; // { x, y } op het scherm
+  let power = 0;    // huidige sterkte, 0..1
+  let held = false; // muis in beeld of vinger op het scherm
+
+  function follow(event) {
+    flame = { x: event.clientX, y: event.clientY };
+    held = true;
+  }
+  const lift = (event) => { if (event.pointerType !== 'mouse') held = false; };
+  const leave = (event) => { if (!event.relatedTarget) held = false; };
+  const listeners = [['pointermove', follow], ['pointerdown', follow], ['pointerup', lift], ['pointercancel', lift], ['pointerout', leave]];
+  listeners.forEach(([type, handler]) => window.addEventListener(type, handler, { passive: true }));
+
+  function paintFlame(t, dt) {
+    const box = flameCanvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (flameCanvas.width !== Math.round(box.width * dpr) || flameCanvas.height !== Math.round(box.height * dpr)) {
+      flameCanvas.width = Math.round(box.width * dpr);
+      flameCanvas.height = Math.round(box.height * dpr);
+    }
+    flameCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    flameCtx.clearRect(0, 0, box.width, box.height);
+    if (!flame) return;
+    const up = box.bottom - flame.y; // hoogte boven de onderrand
+    // Na het aansteken dooft hij uit; anders beweegt hij soepel mee
+    if (launched) power = Math.max(0, power - dt / 1.1);
+    else {
+      const target = held ? 1 - smooth((up - SOLID) / FADE) : 0;
+      power += (target - power) * Math.min(1, dt * 9);
+    }
+    drawFlame(flameCtx, flame.x - box.left, flame.y - box.top, t, power);
+  }
 
   function layout() {
     const box = canvas.getBoundingClientRect();
@@ -169,17 +216,16 @@ function createDock(theme, burnSeconds, onIgnite) {
     }, 2000);
   }
 
+  // Aansteken: de vlam raakt het uiteinde van de lont
   function track(event) {
     const box = canvas.getBoundingClientRect();
-    pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
-    if (burn < 0 && Math.hypot(pointer.x - path[0].x, pointer.y - path[0].y) < 30) ignite();
+    const x = event.clientX - box.left;
+    const y = event.clientY - box.top;
+    if (burn < 0 && Math.hypot(x - path[0].x, y - path[0].y) < 30) ignite();
   }
 
   canvas.addEventListener('pointermove', track);
   canvas.addEventListener('pointerdown', track);
-  canvas.addEventListener('pointerleave', () => { pointer = null; });
-  canvas.addEventListener('pointercancel', () => { pointer = null; });
-  canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') pointer = null; });
   canvas.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ignite(); }
   });
@@ -226,7 +272,7 @@ function createDock(theme, burnSeconds, onIgnite) {
       return true;
     });
 
-    if (pointer && !launched) drawFlame(ctx, pointer.x, pointer.y, t);
+    paintFlame(t, dt);
 
     if (burn >= 1 && !launched) {
       launched = true;
@@ -235,7 +281,7 @@ function createDock(theme, burnSeconds, onIgnite) {
       const [left, right, middle] = rockets(box.left + path[path.length - 1].x, box.bottom);
       // De balk blijft even boven de nieuwe lucht liggen en vervaagt
       dock.classList.add('is-leaving');
-      setTimeout(destroy, 900);
+      setTimeout(destroy, 1200);
       onIgnite([left, middle, right]);
     }
     requestAnimationFrame(frame);
@@ -247,6 +293,8 @@ function createDock(theme, burnSeconds, onIgnite) {
     clearTimeout(waitTimer);
     clearTimeout(almostTimer);
     observer.disconnect();
+    listeners.forEach(([type, handler]) => window.removeEventListener(type, handler));
+    flameCanvas.remove();
     dock.remove();
     if (!document.querySelector('.fw-dock')) document.body.classList.remove('has-fw-dock');
   }
