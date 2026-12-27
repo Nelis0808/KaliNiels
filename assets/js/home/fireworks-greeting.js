@@ -9,7 +9,7 @@
 import { siteConfig } from '../config.js';
 import { preview, previewYear, isInSeason, upcomingYear, chineseSeasonYear, chineseAnimal } from './seasons.js';
 import { createScene } from './fireworks-scene.js';
-import { toggleSound, soundOn, hiss } from './fireworks-sound.js';
+import { toggleSound, soundOn, startBurn, stopBurn } from './fireworks-sound.js';
 import { drawRocket, applyVeil, smooth } from './fireworks-fx.js';
 
 const rand = (min, max) => min + Math.random() * (max - min);
@@ -67,6 +67,12 @@ const button = (label, className, onClick) => {
   return el;
 };
 
+const soundLabel = (on) => (on ? '🔊 Geluid aan' : '🔇 Geluid uit');
+function soundButton() {
+  const el = button(soundLabel(soundOn), 'fw-sound', () => { el.textContent = soundLabel(toggleSound()); });
+  return el;
+}
+
 function drawFlame(ctx, x, y, t, strength) {
   if (strength <= 0.01) return;
   const size = 0.4 + 0.6 * strength;
@@ -112,6 +118,8 @@ function createDock(theme, burnSeconds, onIgnite) {
   applyVeil(dock.querySelector('.fw-veil'), SOLID, FADE);
   document.body.appendChild(dock);
   document.body.classList.add('has-fw-dock');
+  // Geluid moet vóór het aansteken aan kunnen: browsers eisen een klik
+  dock.appendChild(soundButton());
 
   const canvas = dock.querySelector('canvas');
   const hint = dock.querySelector('.fw-hint');
@@ -211,6 +219,7 @@ function createDock(theme, burnSeconds, onIgnite) {
   function ignite() {
     if (burn >= 0) return;
     burn = 0;
+    startBurn(((path[0].x / window.innerWidth) * 2 - 1) * 0.5, burnSeconds);
     hint.textContent = 'Daar gaat-ie…';
     waitTimer = setTimeout(() => {
       if (alive) {
@@ -265,7 +274,6 @@ function createDock(theme, burnSeconds, onIgnite) {
       for (let i = 0; i < 3; i += 1) {
         sparks.push({ x: tip.x, y: tip.y, vx: rand(-90, 90), vy: rand(-130, 30), life: 1 });
       }
-      if (Math.random() < 0.3) hiss();
     }
 
     const end = path[path.length - 1];
@@ -288,6 +296,7 @@ function createDock(theme, burnSeconds, onIgnite) {
     if (burn >= 1 && !launched) {
       launched = true;
       burn = 1;
+      stopBurn();
       const box = canvas.getBoundingClientRect();
       const [left, right, middle] = rockets(box.left + path[path.length - 1].x, box.bottom);
       // De balk blijft even boven de nieuwe lucht liggen en vervaagt
@@ -301,6 +310,7 @@ function createDock(theme, burnSeconds, onIgnite) {
   const observer = new ResizeObserver(layout);
   function destroy() {
     alive = false;
+    stopBurn();
     clearTimeout(waitTimer);
     clearTimeout(almostTimer);
     observer.disconnect();
@@ -388,9 +398,7 @@ export async function initFireworksGreeting() {
     const message = buildMessage(party.message, party.glowWord, party.theme);
     live.appendChild(message);
 
-    const sound = button(soundOn ? '🔊 Geluid aan' : '🔇 Geluid uit', 'fw-sound', () => {
-      sound.textContent = toggleSound() ? '🔊 Geluid aan' : '🔇 Geluid uit';
-    });
+    const sound = soundButton();
     const actions = document.createElement('div');
     actions.className = 'fw-actions';
     actions.append(button('Nog een keer', 'fw-replay', reset), button('Naar de site', 'fw-close', minimise), sound);

@@ -14,7 +14,6 @@
   --todo-high:   #FF6347; /* red    — matches --color-danger */
   --todo-medium: #FFA500; /* orange */
   --todo-low:    #FFD700; /* yellow — matches --color-warning */
-  --todo-none:   #FFFFFF; /* white / no priority */
 }
 
 /* == PAGE-LEVEL CENTERING (todo.html has no own #todoApp block in
@@ -39,33 +38,20 @@
   align-self: center;
 }
 
-/* == PRIORITY TINT (left border + faint background wash) == */
-/* Base left-border, colored per priority by the modifier classes below */
-.todo-item {
-  border-left: 5px solid transparent;
-}
-
+/* == PRIORITY TINT (faint background wash) == */
 /* High-priority tint */
 .todo-item-high {
-  border-left-color: var(--todo-high);
   background: color-mix(in srgb, var(--todo-high) 10%, var(--color-surface));
 }
 
 /* Medium-priority tint */
 .todo-item-medium {
-  border-left-color: var(--todo-medium);
   background: color-mix(in srgb, var(--todo-medium) 10%, var(--color-surface));
 }
 
 /* Low-priority tint */
 .todo-item-low {
-  border-left-color: var(--todo-low);
   background: color-mix(in srgb, var(--todo-low) 12%, var(--color-surface));
-}
-
-/* No-priority (default) tint */
-.todo-item-none {
-  border-left-color: color-mix(in srgb, var(--todo-none) 40%, var(--color-border));
 }
 
 /* == INDEX NUMBER ("1.", "2.", ...) == */

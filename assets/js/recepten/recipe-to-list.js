@@ -121,7 +121,7 @@ function openDialog(recipe) {
         ${rows.map((row, i) => `
           <li class="rpt-list-row${row.on ? '' : ' is-off'}" data-i="${i}">
             <input type="checkbox" data-role="on" ${row.on ? 'checked' : ''} aria-label="Toevoegen">
-            <input type="text" data-role="text" maxlength="200" value="${escapeHtml(row.text)}" aria-label="Ingrediënt">
+            <input type="text" data-role="text" maxlength="400" value="${escapeHtml(row.text)}" aria-label="Ingrediënt">
           </li>`).join('')}
       </ul>
       <button type="button" class="btn btn-outline btn-sm" data-act="add">➕ Zelf iets toevoegen</button>

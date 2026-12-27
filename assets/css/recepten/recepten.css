@@ -723,10 +723,10 @@ body.rpt-modal-open {
   padding: var(--space-4);
 }
 
-/* Zoekvak: wit/licht met rand in de themakleur en schaduw */
+/* Zoekvak: wit/licht met neutrale rand en schaduw */
 :is(#receptenApp, #ahReceptenApp, #eigenReceptenApp) .rpt-filterpanel {
   background: var(--color-surface);
-  border-top: 4px solid var(--color-primary);
+  border-top: 1px solid var(--color-border);
   box-shadow: var(--shadow);
   padding-block: var(--space-5);
 }
@@ -758,11 +758,6 @@ body.rpt-modal-open {
   :is(#receptenApp, #ahReceptenApp, #eigenReceptenApp).container {
     width: min(1500px, calc(100% - 128px));
   }
-}
-
-/* Omhoog-knop verder naar rechts, zodat hij niet over de recepten valt */
-body:has(#receptenApp, #ahReceptenApp, #eigenReceptenApp) #backToTop {
-  right: var(--space-1);
 }
 
 /* "Bedoeld u: …" onder de melding "Geen recepten gevonden" */

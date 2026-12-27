@@ -220,6 +220,7 @@ export function initEigenRecepten() {
   const servingsDefaultEl = qs('#rpeServingsDefault', root);
   const statusEl = qs('#rpeStatus', root);
   const resultsEl = qs('#rpeResults', root);
+  const resultPanel = resultsEl.parentElement;
   const searchBtn = qs('#rpeSearchBtn', root);
   const subcatsEl = qs('#rpeSubcats', root);
   const suggestion = createSuggestion(statusEl, (text) => {
@@ -502,6 +503,7 @@ export function initEigenRecepten() {
     renderTabs();
     sortEl.value = view.sort;
     courseFilterEl.value = view.course;
+    resultPanel.classList.remove('rpe-empty');
     suggestion.hide();
 
     if (view.tab === 'search' && !view.query) {
@@ -513,6 +515,7 @@ export function initEigenRecepten() {
     const total = data.recipes.length;
     if (total === 0) {
       resultsEl.innerHTML = '';
+      if (loadedOnce) resultPanel.classList.add('rpe-empty');
       setStatus(loadedOnce ? 'Nog geen eigen recepten — klik op “➕ Nieuw recept” om je eerste toe te voegen.' : '');
       return;
     }
@@ -527,8 +530,7 @@ export function initEigenRecepten() {
     }
 
     resultsEl.innerHTML = list.map(renderCard).join('');
-    const filtered = list.length !== total;
-    let text = `${list.length} recept${list.length === 1 ? '' : 'en'}${filtered ? ` (van ${total})` : ''}.`;
+    let text = `${list.length} recept${list.length === 1 ? '' : 'en'} geladen.`;
     if (view.sort === 'kcal' || view.sort === 'time') {
       const missing = list.filter((r) => (view.sort === 'kcal' ? r.kcal : r.minutes) === null).length;
       if (missing) text += ` ${missing} zonder ${view.sort === 'kcal' ? 'kcal-gegevens' : 'tijd'} staan onderaan.`;

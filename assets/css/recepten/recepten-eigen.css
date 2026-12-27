@@ -21,12 +21,17 @@
   justify-content: center;
 }
 
+#rpeAddBtn { width: min(18rem, 100%); }
+
 .rpe-hint {
   font-size: var(--fs-sm);
   color: var(--color-text-muted);
   margin: 0;
   max-width: none;
 }
+
+#eigenReceptenApp .rpt-resultpanel.rpe-empty { min-height: 0; }
+#eigenReceptenApp .rpt-resultpanel.rpe-empty .rpt-status { margin-bottom: 0; }
 
 .rpt-status.rpe-status-error {
   color: var(--color-danger);

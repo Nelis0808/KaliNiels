@@ -15,10 +15,16 @@ const PALETTE = {
   chinese: { bursts: ['#ff2d3d', '#ffc531', '#ff6a2b', '#ff3d7f', '#ffe27a'], digits: ['#ffc531', '#ff3341', '#ffc531'] },
 };
 
-const RISE = 1.6;    // eerst gaan de pijlen omhoog
+const RISE = 1.2;    // eerst gaan de pijlen omhoog (= vlucht in de opname)
 const STEP = 1.35;   // seconden per aftelcijfer
 const FALL = 0.8;    // uiteenvallen van de 1
 const END = RISE + STEP * 3 + FALL;
+// Zo lang vóór de grote knal wordt niets meer in het midden afgestoken:
+// een pijl (max. 1 s) plus een uitdovend hart (max. 2,2 s) is dan weg
+// voordat de grote knal openbarst.
+const MIDDLE_QUIET = 2.5;
+const MAX_CANVAS_PIXELS = 2500000;
+const HEART_MIN_LIGHT = 0.55; // een hartje achter tekst wordt gedimd, nooit gewist
 
 export function createScene({ back, front, theme, animal, message, actions, launchPoints, onReveal }) {
   const bg = back.getContext('2d');
@@ -29,7 +35,9 @@ export function createScene({ back, front, theme, animal, message, actions, laun
   let width = 0;
   let height = 0;
   let rockets = [];
-  let sparks = [];
+  let sparks = [];       // losse vonken (begrensd door maxSparks)
+  let heartSparks = [];  // de hartvorm zelf: nooit begrensd, anders half hart
+  let trailSparks = [];  // staart van de pijlen: altijd zichtbaar
   let letterSparks = [];
   let events = [];
   let bursts = [];      // recente explosies, om ze te spreiden
@@ -42,14 +50,19 @@ export function createScene({ back, front, theme, animal, message, actions, laun
   let layoutKey = '';
   let nextAmbient = Infinity;
   let leftSide = true;  // explosies om en om links en rechts
+  let middleClosesAt = Infinity; // vanaf dan blijft het midden vrij tot de tekst er is
 
   const at = (moment, run) => events.push({ moment, run });
+  const maxSparks = () => Math.max(280, Math.min(520, Math.round((width * height) / 4000)));
+  const addSpark = (particle) => {
+    if (sparks.length < maxSparks()) sparks.push(particle);
+  };
 
   function resize() {
     const box = front.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     width = box.width;
     height = box.height;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, width * height)));
     [back, front].forEach((c) => {
       c.width = Math.round(width * dpr);
       c.height = Math.round(height * dpr);
@@ -72,7 +85,19 @@ export function createScene({ back, front, theme, animal, message, actions, laun
     return { x: width / 2 - s / 2 - 8, y: height * 0.25 - s / 2 - 8, w: s + 16, h: s + 16 };
   };
   const buttonZones = () => [...actions.children].filter((b) => b.offsetWidth).map((el) => grow(relative(el), 6));
-  const zones = () => [...textZones(), ...buttonZones(), ...(animal ? [animalZone()] : [])];
+  // Ruimte voor de knoppen, ook zolang ze nog niet allemaal zichtbaar zijn
+  const buttonStrip = () => {
+    const w = Math.min(width, 440);
+    return { x: (width - w) / 2, y: height - 76, w, h: 76 };
+  };
+  const zones = () => [...textZones(), ...buttonZones(), buttonStrip(), ...(animal ? [animalZone()] : [])];
+
+  // Zorgt dat een hart van deze maat altijd helemaal in beeld valt
+  const fitHeart = (x, y, size) => {
+    const s = Math.max(12, Math.min(size, (width - 16) / 2.4, (height - 16) / 2.4));
+    const within = (v, min, max) => Math.max(min, Math.min(max, v));
+    return { x: within(x, s * 1.15 + 6, width - s * 1.15 - 6), y: within(y, s * 0.95 + 6, height - s * 1.2 - 6), size: s };
+  };
 
   // Kies een plek waar het hele hartje in beeld past en niets bedekt.
   // Driekwart van de pogingen zit aan de zijkanten.
@@ -84,7 +109,8 @@ export function createScene({ back, front, theme, animal, message, actions, laun
         const margin = size * 1.08 + 4;
         if (margin * 2 >= width) break;
         const edge = rand(0, Math.max(1, width * 0.16));
-        const x = Math.random() < 0.75 ? (leftSide ? margin + edge : width - margin - edge) : rand(margin, width - margin);
+        const middleOpen = revealed !== null || time < middleClosesAt;
+        const x = !middleOpen || Math.random() < 0.75 ? (leftSide ? margin + edge : width - margin - edge) : rand(margin, width - margin);
         const y = rand(size * 0.85 + 8, height - size * 1.25 - 8);
         const box = { x: x - size * 1.08, y: y - size * 0.85, w: size * 2.16, h: size * 2.1 };
         const hits = blocked.some((z) => box.x < z.x + z.w && box.x + box.w > z.x && box.y < z.y + z.h && box.y + box.h > z.y);
@@ -96,37 +122,38 @@ export function createScene({ back, front, theme, animal, message, actions, laun
   }
 
   // --- Explosies ---------------------------------------------------
-  function heartBurst(x, y, size, color, big = false) {
-    boom((x / width) * 2 - 1, big ? 1 : clamp(0.25 + size / 200));
+  function heartBurst(atX, atY, wanted, color, big = false, silent = false) {
+    const { x, y, size } = fitHeart(atX, atY, wanted);
+    if (!silent) boom((x / width) * 2 - 1, big ? 1 : clamp(0.25 + size / 200));
     bursts.push({ x, y, size, time });
     bursts = bursts.filter((b) => time - b.time < 2);
     const tilt = rand(-0.18, 0.18);
     const drag = 2.6;
-    const add = (px, py, scale, c, r, extra) => sparks.push(spark({
+    const make = (px, py, scale, c, r, extra) => spark({
       x, y, color: c, r, drag, gravity: 34, crackle: true,
       vx: (px * Math.cos(tilt) - py * Math.sin(tilt)) * scale * drag * rand(0.96, 1.04),
       vy: (px * Math.sin(tilt) + py * Math.cos(tilt)) * scale * drag * rand(0.96, 1.04),
       decay: rand(0.45, 0.62), ...extra,
-    }));
+    });
     const count = big ? 130 : Math.round(34 + size * 0.45);
     const r = big ? 2.1 : Math.max(1.1, size / 60);
     for (let i = 0; i < count; i += 1) {
       const t = (i / count) * Math.PI * 2;
       const px = Math.sin(t) ** 3;
       const py = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16;
-      add(px, py, size, color, r);
-      if (i % 2 === 0) add(px, py, size * 0.62, big ? pick(colors.bursts) : '#fff0c2', r * 0.8);
+      heartSparks.push(make(px, py, size, color, r));
+      if (i % 2 === 0) heartSparks.push(make(px, py, size * 0.62, big ? pick(colors.bursts) : '#fff0c2', r * 0.8));
     }
     for (let i = 0; i < count * 0.35; i += 1) { // losse vonken alle kanten op
       const a = rand(0, 7);
       const reach = size * rand(0.15, 1.25);
-      add(Math.cos(a), Math.sin(a), reach, Math.random() < 0.5 ? color : '#ffe7a3', 0.9, { decay: rand(0.6, 1.3), gravity: 70 });
+      addSpark(make(Math.cos(a), Math.sin(a), reach, Math.random() < 0.5 ? color : '#ffe7a3', 0.9, { decay: rand(0.6, 1.3), gravity: 70 }));
     }
   }
 
-  function launch(from, to, onBurst, duration = rand(0.75, 1), body = null) {
-    whistle((from.x / width) * 2 - 1);
-    rockets.push({ from, to, t: 0, duration, onBurst, body, bend: body ? 0 : rand(-20, 20) });
+  function launch(from, to, onBurst, duration = rand(0.75, 1), body = null, silent = false) {
+    const stopWhistle = silent ? () => {} : whistle((from.x / width) * 2 - 1, duration);
+    rockets.push({ from, to, t: 0, duration, onBurst, body, stopWhistle, bend: body ? 0 : rand(-20, 20) });
   }
 
   // Pijl vanaf de onderrand, zo recht mogelijk onder zijn doel
@@ -135,6 +162,14 @@ export function createScene({ back, front, theme, animal, message, actions, laun
     if (!spot) return;
     const color = pick(colors.bursts);
     launch({ x: spot.x + rand(-25, 25), y: height + 10 }, spot, (x, y) => heartBurst(x, y, spot.size, color));
+  }
+
+  // Pijl recht omhoog in het midden, alleen vóór de grote knal
+  function middleRocket() {
+    const size = Math.min(width, height) * rand(0.12, 0.18);
+    const to = fitHeart(width / 2 + rand(-0.18, 0.18) * width, height * rand(0.25, 0.55), size);
+    const color = pick(colors.bursts);
+    launch({ x: to.x + rand(-20, 20), y: height + 10 }, to, (x, y) => heartBurst(x, y, to.size, color));
   }
 
   // --- Vuurwerkster ------------------------------------------------
@@ -156,7 +191,7 @@ export function createScene({ back, front, theme, animal, message, actions, laun
     light(fg, x, y, r * 0.42, '#ffffff', a * 0.85);
     if (Math.random() < 0.0012) light(fg, x + rand(-4, 4), y + rand(-4, 4), r * 1.9, '#ffffff', alpha);
     if (Math.random() < 0.0022 && alpha > 0.5) {
-      sparks.push(spark({ x, y, vx: rand(-14, 14), vy: rand(0, 24), color, r: 0.8, decay: rand(0.8, 1.5), gravity: 80, drag: 1.4 }));
+      addSpark(spark({ x, y, vx: rand(-14, 14), vy: rand(0, 24), color, r: 0.8, decay: rand(0.8, 1.5), gravity: 80, drag: 1.4 }));
     }
   }
   const starSeed = () => ({ phase: rand(0, 7), rate: rand(5, 13), tail: rand(2, 6), lean: rand(-1.5, 1.5), a: rand(0, 7), d: rand(0.3, 1), lag: rand(0, 0.16), jx: rand(-1, 1), jy: rand(-1, 1) });
@@ -216,7 +251,7 @@ export function createScene({ back, front, theme, animal, message, actions, laun
     for (let i = 0; i < 70; i += 1) {
       const a = rand(0, 7);
       const speed = animalSize() * rand(0.8, 1.9);
-      sparks.push(spark({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, color: pick(colors.bursts), drag: 2.6, decay: rand(0.8, 1.4), crackle: true }));
+      addSpark(spark({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, color: pick(colors.bursts), drag: 2.6, decay: rand(0.8, 1.4), crackle: true }));
     }
   }
 
@@ -332,7 +367,7 @@ export function createScene({ back, front, theme, animal, message, actions, laun
     // Gloeiende deeltjes die met de nachtlucht omhoog waaien
     if (time > 0.3 && time < 2.2) {
       for (let i = 0; i < 1; i += 1) {
-        sparks.push(spark({ x: rand(0, width), y: height - rand(0, 120), vx: rand(-25, 25), vy: rand(-height * 0.35, -height * 0.1), color: pick(colors.digits), r: rand(0.6, 1.3), gravity: -20, drag: 1, decay: rand(0.6, 1) }));
+        addSpark(spark({ x: rand(0, width), y: height - rand(0, 120), vx: rand(-25, 25), vy: rand(-height * 0.35, -height * 0.1), color: pick(colors.digits), r: rand(0.6, 1.3), gravity: -20, drag: 1, decay: rand(0.6, 1) }));
       }
     }
 
@@ -343,21 +378,28 @@ export function createScene({ back, front, theme, animal, message, actions, laun
       const k = r.body ? smooth(r.t) * 0.55 + clamp(r.t) ** 2 * 0.45 : 1 - (1 - clamp(r.t)) ** 2;
       const x = r.from.x + (r.to.x - r.from.x) * k + Math.sin(k * Math.PI) * r.bend;
       const y = r.from.y + (r.to.y - r.from.y) * k;
-      const v = visible(x, y);
       if (r.body) {
         bodies.push({ ...r.body, x, base: y, alpha: clamp((1 - r.t) / 0.25), thrust: clamp(r.t * 3) });
       } else {
-        light(bg, x, y, 2.4, '#fff3d0', v);
+        // Heldere kop met kort spoor, ook zichtbaar achter de tekst
+        r.path = r.path || [];
+        r.path.push(x, y);
+        if (r.path.length > 16) r.path.splice(0, 2);
+        streak(bg, r.path[0], r.path[1], x, y, 2.6, '#ffc46b', 0.85);
+        light(bg, x, y, 3, '#fff3d0', 1);
       }
       if (!r.body || r.t > 0.05) {
-        sparks.push(spark({ x, y: y + (r.body ? 6 : 0), vx: rand(-22, 22), vy: rand(30, 100), color: '#ff9d3c', r: rand(0.6, 1.2), decay: rand(1.3, 2.4), gravity: 90 }));
+        trailSparks.push(spark({ x, y: y + (r.body ? 6 : 0), vx: rand(-22, 22), vy: rand(30, 100), color: '#ff9d3c', r: rand(0.7, 1.3), decay: rand(1.3, 2.4), gravity: 90 }));
       }
       if (r.t < 1) return true;
+      r.stopWhistle();
       r.onBurst(x, y);
       return false;
     });
 
     sparks = updateSparks(bg, sparks, dt, visible);
+    heartSparks = updateSparks(bg, heartSparks, dt, (x, y) => Math.max(HEART_MIN_LIGHT, visible(x, y)));
+    trailSparks = updateSparks(bg, trailSparks, dt);
     bg.globalAlpha = 1;
 
     fg.clearRect(0, 0, width, height);
@@ -389,8 +431,8 @@ export function createScene({ back, front, theme, animal, message, actions, laun
     const to = { x: width * side, y: height * (i === 1 ? 0.47 : 0.34) };
     launch({ x: body.x, y: body.base }, to, (x, y) => {
       if (i === 1) boom(0, 0.8); // uit deze pijl ontstaat de 3
-      else heartBurst(x, y, Math.min(width * 0.085, 60), pick(colors.bursts));
-    }, RISE + (i === 1 ? 0 : i * 0.08 - 0.08), body);
+      else heartBurst(x, y, Math.min(width * 0.085, 60), pick(colors.bursts), false, true);
+    }, RISE + (i === 1 ? 0 : i * 0.08 - 0.08), body, i !== 1); // samen klinken als één vuurpijl
   });
 
   // 2. na het aftellen: hartjes rondom, vooral aan de zijkanten
@@ -398,7 +440,10 @@ export function createScene({ back, front, theme, animal, message, actions, laun
   for (let i = 0; i < 10; i += 1) {
     at(when + i * 0.3, () => sideRocket(Math.min(width, height) * rand(0.11, 0.2)));
   }
-  when += 3.2;
+  when += 4.2;
+  // in het midden: vanaf het einde van het aftellen tot de stille periode
+  middleClosesAt = when - MIDDLE_QUIET;
+  for (let t = END - 0.35; t <= middleClosesAt; t += 0.55) at(t, middleRocket);
 
   // 3. eventueel het dier
   if (animal) {
@@ -414,6 +459,9 @@ export function createScene({ back, front, theme, animal, message, actions, laun
     const target = { x: width / 2, y: (top + bottom) / 2 };
     let size = Math.min(width * 0.46, height * 0.3);
     if (animal) size = Math.min(size, (target.y - animalZone().y - animalZone().h) * 1.4 + 40);
+    const fit = fitHeart(target.x, target.y - size * 0.1, Math.max(60, size));
+    size = fit.size;
+    target.y = fit.y + size * 0.1;
     launch({ x: width / 2, y: height + 10 }, target, (x, y) => {
       heartBurst(x, y - size * 0.1, size, pick(colors.bursts), true);
       at(time + 0.55, () => {
@@ -429,6 +477,7 @@ export function createScene({ back, front, theme, animal, message, actions, laun
   return {
     destroy() {
       cancelAnimationFrame(frameId);
+      rockets.forEach((r) => r.stopWhistle());
       observer.disconnect();
     },
   };

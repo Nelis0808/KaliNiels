@@ -66,6 +66,19 @@
   color: var(--color-white);
 }
 
+/* White button with a themed outline and text (same in light and dark mode) */
+.btn-white {
+  background: var(--color-white);
+  border: 2px solid var(--color-primary);
+  color: var(--color-primary);
+  box-shadow: var(--shadow);
+}
+
+.btn-white:hover, .btn-white:focus-visible {
+  transform: scale(1.025);
+  box-shadow: var(--shadow-lg);
+}
+
 /* Large button variant, opt in with .btn-lg. Used for buttons that are
     meant to be larger than the default size, e.g. hero section */
 .btn-lg {
@@ -92,13 +105,22 @@
     BACK TO TOP
     ============================================================= */
 /*  Back to top button, which appears when the user scrolls down the page. */
+/*  Position:
+    - right: 25% of the button's own size from the scrollbar. Nudge it per
+      page with --btt-offset-x (positive = further left), for example in
+      that page's CSS:   :root { --btt-offset-x: 8px; }
+      or on its tag:     <body style="--btt-offset-x: 8px">
+    - bottom: --btt-gap-bottom, until the lowest block of the page scrolls
+      into view; then --btt-align-bottom (set by navbar.js) keeps both
+      bottom edges in line. */
 #backToTop {
+  --btt-size: 48px;
   position: fixed;
-  right: var(--space-5);
-  bottom: var(--space-5);
+  right: calc(var(--btt-size) * 0.25 + var(--btt-offset-x, 0px));
+  bottom: max(var(--btt-gap-bottom, var(--space-5)), var(--btt-align-bottom, 0px));
   z-index: var(--z-back-to-top);
-  width: 48px;
-  height: 48px;
+  width: var(--btt-size);
+  height: var(--btt-size);
   border-radius: var(--radius-full);
   background: var(--color-primary);
   color: var(--color-white);

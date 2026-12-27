@@ -533,11 +533,7 @@ export function initAhRecepten() {
     resultsEl.innerHTML = list.map(renderCard).join('');
     qsa('.fade-up', resultsEl).forEach((el) => el.classList.add('visible'));
 
-    const total = currentRecipes.length;
-    const filtered = list.length !== total;
-    let text = `${list.length} recept${list.length === 1 ? '' : 'en'}${filtered ? ` (van ${total})` : ''}`;
-    if (!filtered && currentMeta.count > total) text += ` (van ${currentMeta.count.toLocaleString('nl-NL')} totaal bij AH)`;
-    text += '.';
+    let text = `${list.length} recept${list.length === 1 ? '' : 'en'} geladen.`;
     if (missing) text += ` ${missing} zonder ${sortState.key === 'kcal' ? 'kcal-gegevens' : 'tijd'} staan onderaan.`;
     if (currentMeta.fallbackUsed) text += ' Categorie niet exact herkend bij AH — er is op trefwoord gezocht.';
     if (currentMeta.note) text += ` ${currentMeta.note}`;

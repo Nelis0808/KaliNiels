@@ -73,6 +73,9 @@ export function initLijstje() {
   const addError       = qs('#slAddError', root);
   const configWarning  = qs('#slConfigWarning', root);
 
+  const deleteAllBtn = qs('#slDeleteAll', root);
+  const confirmDialog = qs('#slConfirm', root);
+
   const switcherEl   = qs('#slListSwitcher', root);
   const switcherTrigger = qs('#slListTrigger', root);
   const switcherLabel   = qs('#slListTriggerLabel', root);
@@ -111,6 +114,9 @@ export function initLijstje() {
   // Redraws the whole item list from `items`, or the empty state if there are none
   function render() {
     const checkedCount = items.filter((item) => item.checked).length;
+    deleteAllBtn.classList.toggle('hidden', items.length === 0);
+    const emptyListBtn = qs('#slEmptyListBtn', switcherMenu);
+    if (emptyListBtn) emptyListBtn.disabled = items.length === 0;
 
     if (items.length === 0) {
       listEl.innerHTML = '';
@@ -277,6 +283,9 @@ export function initLijstje() {
       </form>
       <button type="button" id="slEditListsBtn" class="sl-list-menu-item sl-list-menu-add" role="menuitem">
         Lijsten wijzigen
+      </button>
+      <button type="button" id="slEmptyListBtn" class="sl-list-menu-item sl-list-menu-add" role="menuitem" ${items.length === 0 ? 'disabled' : ''}>
+        Huidige lijst legen
       </button>
     `;
   }
@@ -486,6 +495,13 @@ export function initLijstje() {
       return;
     }
 
+    if (event.target.closest('#slEmptyListBtn')) {
+      closeSwitcher();
+      switcherTrigger.focus(); // hier komt de focus terug na de popup
+      openConfirm();
+      return;
+    }
+
     const editListsBtn = event.target.closest('#slEditListsBtn');
     if (editListsBtn) {
       listsEditMode = !listsEditMode;
@@ -582,7 +598,7 @@ export function initLijstje() {
   function addItem(text) {
     const trimmed = text.trim();
     if (!trimmed) return;
-    items = [...items, { id: crypto.randomUUID(), text: trimmed, checked: false }];
+    items = [{ id: crypto.randomUUID(), text: trimmed, checked: false }, ...items]; // nieuwste bovenaan
     render();
     saveList();
   }
@@ -597,6 +613,13 @@ export function initLijstje() {
   // Removes an item (optimistically) and saves
   function deleteItem(id) {
     items = items.filter((item) => item.id !== id);
+    render();
+    saveList();
+  }
+
+  // Removes every item from the active list (optimistically) and saves
+  function deleteAllItems() {
+    items = [];
     render();
     saveList();
   }
@@ -643,6 +666,34 @@ export function initLijstje() {
     addInput.focus();
   });
 
+  // ---- "Verwijder alles" + bevestigingspopup -------------------------
+  // Alleen de lijst die open stond toen de popup verscheen wordt geleegd.
+  // Escape of een klik naast de popup telt als annuleren.
+  let confirmListId = null;
+
+  // Gedeeld door "Verwijder alles" en "Huidige lijst legen" (in het lijstmenu)
+  function openConfirm() {
+    confirmListId = activeListId;
+    confirmDialog.showModal();
+  }
+
+  deleteAllBtn.addEventListener('click', openConfirm);
+
+  qs('#slConfirmCancel', confirmDialog).addEventListener('click', () => confirmDialog.close());
+
+  qs('#slConfirmDelete', confirmDialog).addEventListener('click', () => {
+    confirmDialog.close();
+    if (confirmListId === activeListId) deleteAllItems();
+  });
+
+  confirmDialog.addEventListener('click', (event) => {
+    if (event.target !== confirmDialog) return; // klik op de inhoud
+    const box = confirmDialog.getBoundingClientRect();
+    const inside = event.clientX >= box.left && event.clientX <= box.right
+      && event.clientY >= box.top && event.clientY <= box.bottom;
+    if (!inside) confirmDialog.close();
+  });
+
   listEl.addEventListener('click', (event) => {
     const deleteBtn = event.target.closest('.sl-delete');
     if (deleteBtn) {
@@ -681,7 +732,7 @@ export function initLijstje() {
     input.type = 'text';
     input.className = 'sl-rename-input';
     input.value = item.text;
-    input.maxLength = 200;
+    input.maxLength = 400;
     input.setAttribute('aria-label', `${item.text} hernoemen`);
     textEl.replaceWith(input);
     input.focus();

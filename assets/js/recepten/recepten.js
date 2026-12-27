@@ -480,7 +480,7 @@ export function initRecepten() {
       statusEl.textContent = `${list.length} favoriet${list.length === 1 ? '' : 'en'}.`;
       return;
     }
-    let text = `${list.length} recept${list.length === 1 ? '' : 'en'} getoond${totalCount ? ` (van ${totalCount.toLocaleString('nl-NL')} totaal)` : ''}.`;
+    let text = `${list.length} recept${list.length === 1 ? '' : 'en'} geladen.`;
     if (fallbackUsed) text += ' Niets gevonden binnen deze categorie — er is op trefwoord gezocht.';
     statusEl.textContent = text;
   }

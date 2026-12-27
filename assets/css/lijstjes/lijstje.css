@@ -495,6 +495,51 @@
   margin-inline: auto;
 }
 
+/* == "VERWIJDER ALLES" + BEVESTIGINGSPOPUP == */
+.sl-confirm {
+  margin: auto; /* de reset zet margin op 0, waardoor de popup niet meer centreert */
+  width: min(90vw, 380px);
+  padding: var(--space-6) var(--space-5);
+  border: none;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+}
+
+.sl-confirm::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.sl-confirm h2 {
+  font-size: var(--fs-h3);
+  margin-bottom: var(--space-5);
+}
+
+/* Annuleren links, Verwijderen rechts, even breed */
+.sl-confirm-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.sl-confirm-actions .btn {
+  flex: 1;
+  padding-inline: var(--space-3);
+}
+
+/* Invulveld staat boven de lijst: minder lucht tussen veld, melding en lijst */
+#slAddForm,
+#slAddError {
+  margin-bottom: var(--space-2);
+}
+
+/* "Huidige lijst legen" bij een lege lijst */
+.sl-list-menu-item:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
 /* == CONFIG WARNING (shown instead of the app if the worker URL
    in config.js is still the placeholder) == */
 .sl-config-warning {
@@ -509,7 +554,8 @@
 /* Hides the working app when config.js still has the placeholder URL */
 .sl-disabled .sl-add-form,
 .sl-disabled .sl-list,
-.sl-disabled .sl-status {
+.sl-disabled .sl-status,
+.sl-disabled #slDeleteAll {
   display: none;
 }
 

@@ -102,4 +102,62 @@ export function initBackToTop() {
   topBtn.addEventListener('click', () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
+
+  alignWithLastBlock(topBtn);
+}
+
+// Keeps the button's bottom edge level with the bottom of the lowest visible
+// block in <main>, once that block scrolls into view. Empty wrappers and the
+// padding of sections don't count.
+function alignWithLastBlock(button) {
+  const main = document.querySelector('main') || document.body;
+  const SOLID = 'img, input, textarea, select, button, canvas, svg, video, iframe, table';
+  let blockBottom = null; // in page coordinates
+  let pending = false;
+  let stale = true;
+
+  // Lowest painted edge inside `element` (viewport coordinates), or -Infinity
+  function lowestEdge(element) {
+    if (element === button || element.tagName === 'DIALOG') return -Infinity;
+    const style = getComputedStyle(element);
+    if (style.display === 'none' || style.position === 'fixed' || style.position === 'absolute') return -Infinity;
+    const rect = element.getBoundingClientRect();
+    const painted = style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0 && (
+      element.matches(SOLID)
+      || style.backgroundColor !== 'rgba(0, 0, 0, 0)'
+      || style.backgroundImage !== 'none'
+      || style.boxShadow !== 'none'
+      || parseFloat(style.borderBottomWidth) > 0
+      || [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim())
+    );
+    // A full-width section background is not a "block"; look inside it
+    if (painted && element.tagName !== 'SECTION' && element !== main) return rect.bottom;
+    return Math.max(-Infinity, ...[...element.children].map(lowestEdge));
+  }
+
+  function update() {
+    pending = false;
+    if (stale) {
+      const edge = lowestEdge(main);
+      blockBottom = Number.isFinite(edge) ? edge + window.scrollY : null;
+      stale = false;
+    }
+    const lift = blockBottom === null ? 0 : window.innerHeight - (blockBottom - window.scrollY);
+    button.style.setProperty('--btt-align-bottom', `${Math.max(0, lift)}px`);
+  }
+
+  function schedule(remeasure) {
+    if (remeasure) stale = true;
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(update);
+  }
+
+  window.addEventListener('scroll', () => schedule(false), { passive: true });
+  window.addEventListener('resize', () => schedule(true));
+  new ResizeObserver(() => schedule(true)).observe(document.body);
+  new MutationObserver(() => schedule(true)).observe(main, {
+    childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'],
+  });
+  schedule(true);
 }

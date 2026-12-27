@@ -74,25 +74,36 @@
         <div id="slListMenu" class="sl-list-menu" role="menu"></div>
       </div>
 
-      <p id="slStatus" class="sl-status" aria-live="polite">Laden…</p>
-
-      <ul id="slItems" class="sl-list" aria-label="Lijstje"></ul>
-
-      <div id="slEmptyState" class="empty-state hidden">
-        Lijstje is leeg, voeg hieronder iets toe.
-      </div>
-
       <form id="slAddForm" class="sl-add-form">
         <input
           type="text"
           id="slAddInput"
           placeholder="Bijvoorbeeld sushi..."
-          maxlength="200"
+          maxlength="400"
           aria-label="Nieuw item toevoegen"
         >
         <button type="submit" class="btn btn-primary">Toevoegen</button>
       </form>
       <p id="slAddError" class="sl-add-error" aria-live="polite"></p>
+
+      <p id="slStatus" class="sl-status" aria-live="polite">Laden…</p>
+
+      <ul id="slItems" class="sl-list" aria-label="Lijstje"></ul>
+
+      <div id="slEmptyState" class="empty-state hidden">
+        Lijstje is leeg, voeg hierboven iets toe.
+      </div>
+
+      <!-- Alleen zichtbaar als de huidige lijst iets bevat (zie render() in lijstje.js) -->
+      <button type="button" id="slDeleteAll" class="btn btn-white hidden">Verwijder alles</button>
+
+      <dialog id="slConfirm" class="sl-confirm" aria-labelledby="slConfirmTitle">
+        <h2 id="slConfirmTitle">Weet je het zeker?</h2>
+        <div class="sl-confirm-actions">
+          <button type="button" id="slConfirmCancel" class="btn btn-white" autofocus>Annuleren</button>
+          <button type="button" id="slConfirmDelete" class="btn btn-primary">Verwijderen</button>
+        </div>
+      </dialog>
     </section>
   </main>
 

@@ -105,9 +105,7 @@ export function updateSparks(ctx, sparks, dt, visible = () => 1) {
     const alpha = Math.min(1, p.life * 1.4) * (dying ? rand(0.15, 1) : rand(0.8, 1)) * born * visible(p.x, p.y);
     if (alpha <= 0.01) return true;
     const tail = p.trail;
-    const half = Math.floor(tail.length / 4) * 2;
-    streak(ctx, tail[0], tail[1], tail[half], tail[half + 1], p.r * 0.5, p.color, alpha * 0.2);
-    streak(ctx, tail[half], tail[half + 1], p.x, p.y, p.r * 0.85, p.color, alpha * 0.55);
+    streak(ctx, tail[0], tail[1], p.x, p.y, p.r * 0.85, p.color, alpha * 0.55);
     light(ctx, p.x, p.y, p.r * (dying ? 0.6 : 0.85), p.life > 0.93 ? '#ffffff' : p.color, alpha * 0.85);
     if (p.crackle && dying && Math.random() < 0.025) light(ctx, p.x + rand(-5, 5), p.y + rand(-5, 5), 1.6, '#ffffff', alpha);
     return true;

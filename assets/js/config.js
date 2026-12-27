@@ -56,7 +56,7 @@ export const siteConfig = {
   christmasGreeting: {
     enabled: true,
     from: { month: 12, day: 24 },
-    to:   { month: 12, day: 27 },
+    to:   { month: 12, day: 26 },
     message: 'Een fijne kerst toegewenst cutie, love you!',
   },
 
@@ -64,8 +64,8 @@ export const siteConfig = {
   // burnSeconds = hoe lang de lont brandt.
   newYearGreeting: {
     enabled: true,
-    from: { month: 12, day: 30 },
-    to:   { month: 1, day: 2 },
+    from: { month: 12, day: 27 },
+    to:   { month: 1, day: 3 },
     burnSeconds: 6,
     message: 'Een gelukkig {jaar} toegewenst cutie <3',
   },
