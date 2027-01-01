@@ -415,7 +415,7 @@ function playerDieStyle(color, info) {
   return `--die-bg:${info.main}; --pip:${info.ink}`;
 }
 
-function dieHtml(cls, attrs = '', style = '') {
+export function dieHtml(cls, attrs = '', style = '') {
   return `<div class="qx-die ${cls}" role="img" ${attrs} style="${style}">
       <span class="qx-shadow"></span>
       <div class="qx-air"><canvas class="qx-dcv" aria-hidden="true"></canvas></div>
@@ -423,7 +423,7 @@ function dieHtml(cls, attrs = '', style = '') {
 }
 
 /** Zet een dobbelsteen zonder animatie op een waarde (null = nog niet gegooid, toont "?"). */
-function showDie(el, value) {
+export function showDie(el, value) {
   if (!el) return;
   const key = String(value);
   if (el.dataset.v === key && el._restRot) { ensureDrawn(el); return; }
@@ -455,7 +455,7 @@ function dieLoop(now) {
 }
 
 /** Gooit een dobbelsteen met animatie en laat hem op `value` landen. */
-async function animateDie(el, value, { delay = 0, duration = 1500 } = {}) {
+export async function animateDie(el, value, { delay = 0, duration = 1500 } = {}) {
   if (!el) return;
   if (prefersReducedMotion() || !el.animate || !ensureGL()) {
     delete el.dataset.v;

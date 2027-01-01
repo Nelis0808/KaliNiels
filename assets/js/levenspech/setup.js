@@ -152,7 +152,11 @@ export function createSetup({ root, statics, getContent, hasSave, onStart, onRes
     const v = b.dataset.v;
     const open = [...root.querySelectorAll('.lp-customize')].map((d) => d.open);
     if (act === 'add' && players.length < D.maxPlayers) players.push({ ...defaultPlayer(players.length), color: nextFreeColor(), avatar: avatarOf(nextFreePreset()) });
-    else if (act === 'remove' && players.length > D.minPlayers) players.splice(i, 1);
+    else if (act === 'remove' && players.length > D.minPlayers) {
+      players.splice(i, 1);
+      // Standaardnamen ("Speler 3") schuiven mee met de nieuwe plek; zelfgekozen namen blijven staan.
+      players.slice(i).forEach((q, k) => { if (q.name === defaultPlayer(i + k + 1).name) q.name = defaultPlayer(i + k).name; });
+    }
     else if (act === 'preset') { players[i].avatar = avatarOf(P.find((x) => x.id === v)); }
     else if (act === 'skin' || act === 'hair' || act === 'hairStyle' || act === 'accessory' || act === 'gender') { players[i].avatar = { ...players[i].avatar, presetId: 'custom', [act]: v }; }
     else if (act === 'color') players[i].color = v;

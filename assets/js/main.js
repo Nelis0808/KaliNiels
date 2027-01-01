@@ -68,6 +68,7 @@ import { initSnake } from './snake/snake.js';
 import { initWallz } from './wallz/wallz.js';
 import { initQwixx } from './qwixx/qwixx.js';
 import { initLevenspech } from './levenspech/index.js';
+import { initGanzenbord } from './ganzenbord/index.js';
 import { initStudyTimer } from './timer/study-timer.js';
 import { initStudyTimerBadge } from './timer/study-timer-badge.js';
 import { initNoAutofill } from './modules/no-autofill.js';
@@ -184,6 +185,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   safeInit('initWallz', initWallz);
   safeInit('initQwixx', initQwixx);                 // games/qwixx.html
   safeInit('initLevenspech', initLevenspech);       // games/levenspech.html
+  safeInit('initGanzenbord', initGanzenbord);         // games/ganzenbord.html
   safeInit('initStudyTimer', initStudyTimer);                 // games/wallz.html
   safeInit('initValentine', initValentine);         // valentine.html
   safeInit('initHabbit', initHabbit);               // habbit-tracker.html

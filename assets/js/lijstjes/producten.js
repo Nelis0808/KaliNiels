@@ -312,7 +312,7 @@ export function initProducten() {
     return `
       <section class="dl-category pr-category${items.length === 0 ? ' dl-category-empty pr-category-empty' : ''}" data-combined="1" aria-label="Alle producten">
         <div class="dl-category-head">
-          <h2 class="dl-category-title">🧱 Alle producten <span class="pr-count">${items.length}</span></h2>
+          <h2 class="dl-category-title">🗓️ Alle producten <span class="pr-count">${items.length}</span></h2>
         </div>
         ${content}
         ${footButtons(ALL_KEY, 'add-any', '➕ Product toevoegen')}

@@ -98,6 +98,13 @@ const games = [
     status: 'available',
   },
   {
+    title: 'Ganzenbord',
+    description: 'Waggel naar het resort. Met 2 tot 8 spelers.',
+    href: 'games/ganzenbord.html',
+    emoji: '🪿',
+    status: 'available',
+  },
+  {
     title: 'Big Brain Sudoku',
     description: 'T.B.D',
     emoji: '🧠',

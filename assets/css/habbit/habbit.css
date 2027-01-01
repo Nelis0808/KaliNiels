@@ -207,3 +207,7 @@ body.hb-grabbing,body.hb-grabbing *{cursor:grabbing!important;user-select:none;-
 .hb-ord .t{flex:1;min-width:0;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
 .hb-ord-btns{display:flex;gap:2px;flex:none}
 .hb-dlg .hb-ord button{min-width:38px;min-height:38px;padding:0}
+
+/* naam van 3 regels: onderkant gelijk met het kleurvak, groeit omhoog */
+#hbApp .hb-cols .hb-legend.big>.item .nm.tall{align-items:flex-end;padding-bottom:0}
+#hbApp .hb-cols .hb-legend.big>.item .nm.tall .t{padding-bottom:0;margin-bottom:.2em}

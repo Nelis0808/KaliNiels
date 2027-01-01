@@ -5,7 +5,7 @@ import { getAuth, onAuthChange } from '../modules/auth.js';
 const PRESETS = ['#f5aecd', '#c3e8c6', '#9db4f0', '#f3df8b', '#c5a3e0', '#f4a58a'];
 const REASONS = ['Anders', 'Ziekte', 'Drukte', 'Vakantie'];
 const MONTHS = ['Januari','Februari','Maart','April','Mei','Juni','Juli','Augustus','September','Oktober','November','December'];
-const MIN_YEAR = 2026;
+const MIN_YEAR = 2027;
 const SHORT = ['jan.','feb.','mrt.','apr.','mei','juni','juli','aug.','sep.','okt.','nov.','dec.'];
 const svg = (d) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const BACK = svg('M19 12H5m7 7-7-7 7-7');
@@ -19,7 +19,7 @@ const fromKey = (k) => new Date(`${k}T12:00`);
 const daysIn = (y, m) => new Date(y, m + 1, 0).getDate(); // handles leap years
 
 let app, dlg, data = null, version = 0, saving = false, dirty = false, message = '';
-let year = new Date().getFullYear(), mode = 'month', selected = key(new Date()), sorting = false;
+let year = Math.max(MIN_YEAR, new Date().getFullYear()), mode = 'month', selected = key(new Date()), sorting = false;
 const history = {}, future = {};
 
 const route = () => location.hash.slice(1).split('/');
@@ -168,9 +168,42 @@ function change(h, fn) {
   fn(h); render(); save();
 }
 
+// ---- standaardwaarde ---------------------------------------------------------------------------
+// h.defaults = [{ from: 'JJJJ-MM-DD', c: kleurId | null }]. Er wordt niets per dag opgeslagen: een
+// voorbije dag zonder eigen invulling krijgt bij het tonen de standaard die toen gold. Vandaag en
+// later blijven wit. h.days[dag] = {} betekent: bewust leeg gelaten.
+function auto(h, k) {
+  if (k >= key(new Date())) return {};
+  let rule;
+  for (const d of h.defaults || []) if (d.from <= k) rule = d;
+  const c = rule && h.colors.find((x) => x.id === rule.c);
+  return c ? { [c.id]: c.snip ? { r: REASONS[0] } : {} } : {};
+}
+const entry = (h, k) => h.days[k] || auto(h, k);
+const defaultId = (h) => h.defaults?.at(-1)?.c || '';
+
+// oudere regels blijven staan, zodat het verleden niet achteraf verandert
+function setDefault(x, c, from) {
+  x.defaults = [...(x.defaults || []).filter((d) => d.from < from), { from, c }];
+}
+
+async function defaultDialog(h) {
+  const now = defaultId(h);
+  const ok = await ask(`<h2 class="hb-dlg-title">Standaardwaarde</h2>
+    <p class="hb-hint">Vul je een dag niet in, dan krijgt die na middernacht vanzelf deze waarde.</p>
+    <label>Standaard<select id="dc"><option value="">Geen (leeg laten)</option>${h.colors.map((c) => `<option value="${c.id}" ${c.id === now ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+    <label><input type="checkbox" id="past"> Ook eerdere lege dagen vanaf 1 januari ${MIN_YEAR} invullen</label>`);
+  if (!ok) return;
+  const c = $('#dc', dlg).value || null;
+  const past = $('#past', dlg).checked;
+  if ((c || '') === now && !past) return;
+  const from = past ? `${MIN_YEAR}-01-01` : key(new Date());
+  change(h, (x) => setDefault(x, c, from));
+}
+
 // stripes always follow the legend order, not the click order
 function paint(h, k) {
-  const used = h.colors.filter((c) => h.days[k]?.[c.id]);
+  const used = h.colors.filter((c) => entry(h, k)[c.id]);
   if (!used.length) return '';
   const step = 100 / used.length;
   return `background:linear-gradient(90deg,${used.map((c, i) => `${c.hex} ${i * step}% ${(i + 1) * step}%`)})`;
@@ -240,7 +273,7 @@ function drawApp() {
         <span class="hb-group">${btn('undo', 'Ongedaan maken', UNDO, `class="hb-nav" ${history[h.id]?.length ? '' : 'disabled'}`)}${btn('redo', 'Opnieuw uitvoeren', REDO, `class="hb-nav" ${future[h.id]?.length ? '' : 'disabled'}`)}</span>
         ${btn('today', 'Naar vandaag', '📍 <span class="lbl">Vandaag</span>', 'class="hb-nav"')}</div></div>
       <div class="hb-days">${mode === 'month' ? months(h) : yearGrid(h, true)}</div>
-      <div class="hb-legcol"><div class="hb-legsticky"><div class="hb-legend big">${h.colors.map((c) => `<button class="item" data-a="color" data-id="${c.id}" title="${esc(c.name)}"><span class="nm"><span class="t">${esc(c.name)}</span></span><span class="sw" style="background:${c.hex}"></span></button>`).join('')}</div>${btn('color', 'Habit toevoegen', '<span class="flip">🎨</span> Habit toevoegen<span class="pl-plus" aria-hidden="true">+</span>', 'class="hb-nav hb-addpill"')}</div></div>
+      <div class="hb-legcol"><div class="hb-legsticky"><div class="hb-legend big">${h.colors.map((c) => `<button class="item" data-a="color" data-id="${c.id}" title="${esc(c.name)}${c.id === defaultId(h) ? ' (standaard)' : ''}"><span class="nm"><span class="t">${esc(c.name)}</span></span><span class="sw" style="background:${c.hex}"></span></button>`).join('')}</div>${btn('color', 'Habit toevoegen', '<span class="flip">🎨</span> Habit toevoegen<span class="pl-plus" aria-hidden="true">+</span>', 'class="hb-nav hb-addpill"')}</div></div>
     </div></div>`;
   requestAnimationFrame(stick);
 }
@@ -252,6 +285,11 @@ function stick() {
   const nav = $('.navbar'), rail = $('.hb-rail', app);
   app.style.setProperty('--hdr', `${nav ? nav.offsetHeight : 77}px`);
   if (rail) app.style.setProperty('--rail', `${rail.offsetHeight}px`);
+  // 3 regels: naar boven laten groeien in plaats van over het kleurvak
+  app.querySelectorAll('.hb-legend.big .nm').forEach((n) => {
+    const t = $('.t', n);
+    n.classList.toggle('tall', t.offsetHeight > parseFloat(getComputedStyle(t).lineHeight) * 2.6);
+  });
   const desktop = matchMedia('(min-width:900px)').matches;
   app.querySelectorAll('.hb-sticky, .hb-legsticky').forEach((el) => {
     if (!desktop) {
@@ -314,15 +352,17 @@ async function removeHabit(h) {
   save(); if (route()[0]) location.hash = ''; else render();
 }
 
-function colorDialog(h, id) {
+function colorDialog(h, id, draft) {
   const old = h.colors.find((c) => c.id === id);
   const used = h.colors.filter((x) => x.id !== id).map((x) => x.hex.toLowerCase());
   const free = PRESETS.find((p) => !used.includes(p)) || `#${[0, 0, 0].map(() => (80 + Math.random() * 120 | 0).toString(16)).join('')}`;
-  const c = old ? { ...old } : { id: uid(), name: '', hex: free, snip: false, note: false };
-  let at = old ? h.colors.indexOf(old) : h.colors.length;
+  const c = draft?.c || (old ? { ...old } : { id: uid(), name: '', hex: free, snip: false, note: false });
+  let at = draft?.at ?? (old ? h.colors.indexOf(old) : h.colors.length);
+  const std = draft?.std ?? defaultId(h) === c.id;
   show(`<form><label>Beschrijving<input name="n" maxlength="60" required value="${esc(c.name)}"></label>
     <label>Hex-kleurcode<input name="hexText" maxlength="7" autocomplete="off" spellcheck="false" inputmode="text" value="${c.hex}" aria-label="Hex-kleurcode, bijvoorbeeld #f5aecd"></label>
     <div class="hb-row">${PRESETS.map((p) => `<button type="button" class="preset" data-hex="${p}" style="background:${p}" aria-label="Kleur ${p}" ${used.includes(p) ? 'disabled title="Al in gebruik"' : ''}></button>`).join('')}<label class="preset wheel" title="Eigen kleur"><span class="flip">🎨</span><input type="color" name="hex" value="${c.hex}" aria-label="Eigen kleur"></label></div><p id="err" role="alert" hidden>Deze kleur is al in gebruik bij deze habit.</p>
+    <label><input type="checkbox" name="std" ${std ? 'checked' : ''}> Standaardwaarde</label>
     <label><input type="checkbox" name="snip" ${c.snip ? 'checked' : ''}> Snipperdag (vraagt om een reden)</label>
     <label><input type="checkbox" name="note" ${c.note ? 'checked' : ''}> Notitie mogelijk</label>
     ${old ? `<div class="hb-row">Volgorde: <span id="pos">${at + 1}</span><button type="button" data-move="-1">↑</button><button type="button" data-move="1">↓</button><button type="button" id="del">🗑️ Verwijderen</button></div>` : ''}
@@ -353,8 +393,12 @@ function colorDialog(h, id) {
     if (b?.dataset.move) { at = Math.max(0, Math.min(h.colors.length - 1, at + Number(b.dataset.move))); $('#pos', f).textContent = at + 1; }
     if (b?.id === 'no') dlg.close();
     if (b?.id === 'del') {
-      dlg.close();
-      if (await ask(`<p>Weet je zeker dat je <b>${esc(old.name)}</b> wilt verwijderen? De kleur verdwijnt ook van alle dagen.</p>`, 'Verwijderen')) {
+      // wat al was aangepast onthouden, zodat annuleren je precies terugbrengt
+      const v = f.elements;
+      const keep = { at, std: v.std.checked, c: { ...c, name: v.n.value, hex: v.hex.value, snip: v.snip.checked, note: v.note.checked } };
+      // het venster niet eerst sluiten: dat 'close'-signaal zou de bevestiging meteen annuleren
+      if (!(await ask(`<p>Weet je zeker dat je <b>${esc(old.name)}</b> wilt verwijderen? De kleur verdwijnt ook van alle dagen.</p>`, 'Verwijderen'))) colorDialog(h, id, keep);
+      else {
         change(h, (x) => { x.colors = x.colors.filter((y) => y.id !== id); for (const k in x.days) { delete x.days[k][id]; if (!Object.keys(x.days[k]).length) delete x.days[k]; } });
       }
     }
@@ -365,8 +409,13 @@ function colorDialog(h, id) {
     if (f.elements.hexText.getAttribute('aria-invalid') === 'true') return;
     Object.assign(c, { name: v.n.value.trim(), hex: v.hex.value, snip: v.snip.checked, note: v.note.checked });
     if (!c.name || used.includes(c.hex.toLowerCase())) return;
+    const wanted = v.std.checked;
     dlg.close();
-    change(h, (x) => { x.colors = x.colors.filter((y) => y.id !== c.id); x.colors.splice(at, 0, c); });
+    change(h, (x) => {
+      x.colors = x.colors.filter((y) => y.id !== c.id); x.colors.splice(at, 0, c);
+      // er is één standaard per habit; hij geldt vanaf vandaag, het verleden verandert niet
+      if (wanted !== (defaultId(x) === c.id)) setDefault(x, wanted ? c.id : null, key(new Date()));
+    });
   };
 }
 
@@ -404,7 +453,7 @@ function dayDialog(h, start) {
   const draft = {};
   let k = start;
   const draw = () => {
-    const d = fromKey(k), v = (draft[k] ||= structuredClone(h.days[k] || {}));
+    const d = fromKey(k), v = (draft[k] ||= structuredClone(entry(h, k)));
     show(`<div class="hb-date">${btn('', 'Vorige dag', '‹', `data-step="-1" ${k <= `${MIN_YEAR}-01-01` ? 'disabled' : ''}`)}<b>${d.toLocaleDateString('nl-NL', { weekday: 'long' })} ${d.getDate()} ${SHORT[d.getMonth()]}</b>${btn('', 'Volgende dag', '›', 'data-step="1"')}</div>
       <div class="hb-opts">${h.colors.length ? '' : '<p>Voeg eerst rechts in het overzicht een kleur toe met +.</p>'}
       ${h.colors.map((c) => `<button type="button" class="pick" data-c="${c.id}" aria-pressed="${!!v[c.id]}"><span class="sw" style="background:${c.hex}"></span>${esc(c.name)}</button>
@@ -422,9 +471,15 @@ function dayDialog(h, start) {
       if (b.id === 'no') dlg.close();
       if (b.id === 'ok') {
         dlg.close(); selected = k; year = fromKey(k).getFullYear();
-        const edits = Object.entries(draft).filter(([day, val]) => JSON.stringify(val) !== JSON.stringify(h.days[day] || {}));
+        const edits = Object.entries(draft).filter(([day, val]) => JSON.stringify(val) !== JSON.stringify(entry(h, day)));
         if (!edits.length) return render();
-        change(h, (x) => edits.forEach(([day, val]) => { if (Object.keys(val).length) x.days[day] = val; else delete x.days[day]; }));
+        change(h, (x) => edits.forEach(([day, val]) => {
+          const std = auto(x, day);
+          // gelijk aan de standaard: niets opslaan. Leeg terwijl er een standaard is: {} bewaren
+          if (JSON.stringify(val) === JSON.stringify(std)) delete x.days[day];
+          else if (Object.keys(val).length || Object.keys(std).length) x.days[day] = val;
+          else delete x.days[day];
+        }));
       }
     };
   };
@@ -464,9 +519,9 @@ function click(e) {
   if (a === 'color') colorDialog(h, id);
   if (a === 'day') { selected = id; render(); dayDialog(habit(), id); }
   if (a === 'more') {
-    show(`<form method="dialog" class="menu"><button value="name" class="btn btn-primary btn-lg">✏️ Naam wijzigen</button>${h.colors.length > 1 ? '<button value="order" class="btn btn-primary btn-lg">↕️ Kleuren ordenen</button>' : ''}<button value="del" class="btn btn-primary btn-lg">Habit verwijderen</button><button value="" class="btn btn-outline btn-lg">Annuleren</button></form>`);
+    show(`<form method="dialog" class="menu"><button value="name" class="btn btn-primary btn-lg">✏️ Naam wijzigen</button>${h.colors.length > 1 ? '<button value="order" class="btn btn-primary btn-lg">↕️ Kleuren ordenen</button>' : ''}${h.colors.length ? '<button value="std" class="btn btn-primary btn-lg">Standaardwaarde</button>' : ''}<button value="del" class="btn btn-primary btn-lg">Habit verwijderen</button><button value="" class="btn btn-outline btn-lg">Annuleren</button></form>`);
     dlg.returnValue = '';
-    dlg.addEventListener('close', () => { if (dlg.returnValue === 'name') nameDialog(h); if (dlg.returnValue === 'order') orderDialog(h); if (dlg.returnValue === 'del') removeHabit(h); }, { once: true });
+    dlg.addEventListener('close', () => { if (dlg.returnValue === 'name') nameDialog(h); if (dlg.returnValue === 'order') orderDialog(h); if (dlg.returnValue === 'std') defaultDialog(h); if (dlg.returnValue === 'del') removeHabit(h); }, { once: true });
   }
 }
 
@@ -486,6 +541,11 @@ export function initHabbit() {
     dlg.close(); sorting = false; render();
     window.scrollTo(0, 0); scrollToday();
   });
+  // staat de pagina open over middernacht, dan wordt gisteren meteen ingevuld
+  let shownDay = key(new Date());
+  const newDay = () => { if (shownDay !== key(new Date())) { shownDay = key(new Date()); if (data) render(); } };
+  setInterval(newDay, 60000);
+  document.addEventListener('visibilitychange', newDay);
   const start = () => load().then(scrollToday);
   onAuthChange(start);
   start();
