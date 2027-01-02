@@ -26,6 +26,7 @@
 <html lang="nl">
 <head>
   <meta charset="UTF-8">
+  <script src="assets/js/boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex, nofollow">
@@ -59,6 +60,10 @@
       <div class="container">
         <h1>🍳 Recepten-AH</h1>
         <p>Recepten van Albert Heijn, op soort gerecht — met aantal personen en favorieten.</p>
+        <div class="hero-links">
+          <a class="btn btn-outline" href="recepten-eigen.html">Eigen recepten</a>
+          <a class="btn btn-outline" href="recepten-website.html">Website recepten</a>
+        </div>
       </div>
     </section>
 
@@ -122,6 +127,10 @@
           <p id="reptStatus" class="rpt-status" role="status" aria-live="polite"></p>
 
           <div id="reptResults" class="rpt-results"></div>
+
+        <div class="text-center mt-2">
+          <button type="button" id="reptLoadMore" class="btn btn-primary hidden">Meer laden</button>
+        </div>
         </div>
       </div>
     </section>

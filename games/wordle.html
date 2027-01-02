@@ -12,6 +12,7 @@
 <html lang="nl">
 <head>
   <meta charset="UTF-8">
+  <script src="../assets/js/boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex, nofollow">
@@ -52,14 +53,15 @@
     <section class="container" id="wordleApp">
       <a href="../games-hub.html" class="btn btn-outline ttt-back">&larr; Terug naar Games</a>
 
-      <div class="wordle-settings">
-        <span class="wordle-settings-label">Taal:</span>
-        <div id="wordleLangPicker" class="wordle-length-picker" role="group" aria-label="Kies de taal van het woord"></div>
-      </div>
-
-      <div class="wordle-settings">
-        <span class="wordle-settings-label">Aantal letters:</span>
-        <div id="wordleLengthPicker" class="wordle-length-picker" role="group" aria-label="Kies het aantal letters"></div>
+      <div class="word-bar" role="toolbar" aria-label="Spelinstellingen">
+        <div class="word-bar-group">
+          <span class="wordle-settings-label">Taal:</span>
+          <div id="wordleLangPicker" class="wordle-length-picker" role="group" aria-label="Kies de taal van het woord"></div>
+        </div>
+        <div class="word-bar-group">
+          <span class="wordle-settings-label">Letters:</span>
+          <div id="wordleLengthPicker" class="wordle-length-picker" role="group" aria-label="Kies het aantal letters"></div>
+        </div>
       </div>
 
       <p id="wordleStatus" class="ttt-status" aria-live="polite">Woordenlijst laden…</p>

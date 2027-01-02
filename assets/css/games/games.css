@@ -203,3 +203,10 @@
     padding: var(--space-3);
   }
 }
+
+/* Games-hub: onder het raster evenveel ruimte als erboven
+   (zelfde waarden als .hero + section in layout.css) */
+.hero + section:has(> #gamesGrid) { padding-bottom: var(--space-5); }
+@media (max-width: 768px) {
+  .hero + section:has(> #gamesGrid) { padding-bottom: var(--space-4); }
+}

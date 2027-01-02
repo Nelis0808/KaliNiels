@@ -11,6 +11,7 @@
 <html lang="nl">
 <head>
   <meta charset="UTF-8">
+  <script src="assets/js/boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex, nofollow">
@@ -44,15 +45,15 @@
       <div class="container">
         <h1>Activiteiten deze maand?</h1>
         <p>We laten dat lekker door lot beslissen...</p>
-
-        <div class="hero-buttons">
-          <button id="btnBinnen" class="btn btn-primary">Binnen activiteit</button>
-          <!-- Breder, in het midden: trekt de binnen- EN de buitenactiviteit tegelijk. -->
-          <button id="btnPlan" class="btn btn-primary btn-plan-date">Plan date</button>
-          <button id="btnBuiten" class="btn btn-primary">Buiten activiteit</button>
-        </div>
       </div>
     </section>
+
+    <div class="hero-buttons date-actions">
+      <button type="button" id="btnBinnen" class="btn btn-primary">Binnen activiteit</button>
+      <!-- Breder, in het midden: trekt de binnen- EN de buitenactiviteit tegelijk. -->
+      <button type="button" id="btnPlan" class="btn btn-primary btn-plan-date">Plan date</button>
+      <button type="button" id="btnBuiten" class="btn btn-primary">Buiten activiteit</button>
+    </div>
 
     <!-- Filled by assets/js/modules/date-picker.js. aria-live so screen
          reader users are told when a new idea appears, aria-busy while

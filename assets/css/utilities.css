@@ -105,3 +105,25 @@
   0%, 100% { transform: translateY(0); }
   50%      { transform: translateY(15px); }
 }
+
+/* Themawissel: geen losse transities, alles verandert tegelijk (theme.js) */
+.theme-switching, .theme-switching *, .theme-switching *::before, .theme-switching *::after {
+  transition: none !important;
+}
+
+/* Tijdelijke laadmelding onderaan het scherm (loading-toast.js) */
+main .loading-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: var(--z-navbar);
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  box-shadow: var(--shadow);
+  text-align: center;
+}

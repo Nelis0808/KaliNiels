@@ -42,6 +42,10 @@
 // moment echt aangekruist (of weer weggehaald) mogen worden zijn klikbaar.
 
 import { escapeHtml, prefersReducedMotion } from '../modules/utils.js';
+import { sfx, setSound } from '../ganzenbord/sound.js';
+
+const PREFS_KEY = 'qwixx-prefs';
+const DIGIT_WAIT = 700;   // zo snel moet het tweede cijfer van 10, 11 of 12 komen (ms)
 
 // ---------- Constanten ----------
 
@@ -548,7 +552,12 @@ export function initQwixx() {
     after: document.getElementById('qxAfter'),
     toast: document.getElementById('qxToast'),
     confetti: document.getElementById('qxConfetti'),
+    tools: document.getElementById('qxTools'),
   };
+
+  const prefs = { sound: true };
+  try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY))); } catch { /* geen opslag */ }
+  const playDice = (ms) => { setSound(prefs.sound); sfx.dice(ms); };
 
   // Startscherm-instellingen. `colors` is altijd een permutatie van
   // alle 4 kleuren; speler i krijgt colors[i] als omlijstingskleur van
@@ -588,7 +597,7 @@ export function initQwixx() {
         <div class="qx-player-row" style="--pc:${ROW_INFO[setup.colors[i]].main}">
           <label class="qx-player-label" for="qxName${i}">Speler ${i + 1}</label>
           <input id="qxName${i}" class="qx-name-input" type="text" maxlength="16"
-                 value="${escapeHtml(setup.names[i])}" data-name="${i}" autocomplete="off">
+                 value="${escapeHtml(setup.names[i])}" data-name="${i}" data-default="Speler ${i + 1}" autocomplete="off">
           <div class="qx-swatches" role="group" aria-label="Randkleur van de kaart van speler ${i + 1}">${swatches}</div>
         </div>`;
     }).join('');
@@ -647,11 +656,12 @@ export function initQwixx() {
     buildDice();
     render();
     beginStart();
-    els.game.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    scrollToPlay();
   }
 
   function backToSetup() {
     stopConfetti();
+    if (isFullscreen()) toggleFullscreen();   // het startscherm heeft geen balk om weer terug te gaan
     game = null;
     els.game.classList.add('hidden');
     els.setup.classList.remove('hidden');
@@ -752,6 +762,7 @@ export function initQwixx() {
         update();
         const p = st.candidates[st.pos];
         const value = rollDie();
+        if (!prefersReducedMotion()) playDice(1100);
         await animateDie(dieOf(p), value, { duration: 1100 });
         if (!running()) return;
         st.roundValues[p] = value;
@@ -1070,6 +1081,9 @@ export function initQwixx() {
     const finalValues = {};
     open.forEach((id) => { finalValues[id] = rollDie(); });
 
+    // eerst de dobbelstenen in beeld, dan pas gooien
+    if (!fullyVisible(els.dice)) await scrollToPlay();
+    if (!prefersReducedMotion()) playDice(1300);
     await Promise.all(open.map((id, i) => animateDie(dieEl(id), finalValues[id], {
       delay: i * 60,
       duration: 1150 + (i % 3) * 100,
@@ -1289,12 +1303,13 @@ export function initQwixx() {
     els.stage.classList.toggle('hidden', start);
     els.after.classList.toggle('hidden', start || over);
 
-    if (start) return;
+    if (start) { fitCard(); return; }
     renderEnd();
     renderTabs();
     renderStage();
     renderAfter();
     syncDice();
+    fitCard();
   }
 
   /**
@@ -1654,6 +1669,228 @@ export function initQwixx() {
     };
     confettiRaf = requestAnimationFrame(frame);
   }
+
+  // =================================================================
+  // SCROLLEN
+  // =================================================================
+
+  /** Wat scrolt er: de pagina, of in volledig scherm het spelvlak zelf. */
+  const scroller = () => (document.body.classList.contains('qx-fullscreen') ? app : document.scrollingElement);
+  const headerHeight = () => {
+    const nav = document.querySelector('.navbar');
+    return nav && getComputedStyle(nav).display !== 'none' ? nav.offsetHeight : 0;
+  };
+  function fullyVisible(node) {
+    const r = node.getBoundingClientRect();
+    return r.top >= headerHeight() - 1 && r.bottom <= window.innerHeight + 1;
+  }
+
+  let scrollRun = 0;
+  /** Vloeiend scrollen: rustig beginnen, rustig stoppen. Zelf scrollen breekt het af. */
+  function glide(delta) {
+    const box = scroller();
+    const from = box.scrollTop;
+    const to = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, from + delta));
+    const id = (scrollRun += 1);
+    if (Math.abs(to - from) < 2) return Promise.resolve();
+    if (prefersReducedMotion()) { box.scrollTo({ top: to, behavior: 'instant' }); return Promise.resolve(); }
+    const duration = Math.min(900, 380 + Math.abs(to - from) * 0.35);
+    const stop = () => { scrollRun += 1; };
+    window.addEventListener('wheel', stop, { once: true, passive: true });
+    window.addEventListener('touchstart', stop, { once: true, passive: true });
+    return new Promise((done) => {
+      const t0 = performance.now();
+      const step = (now) => {
+        const f = Math.max(0, Math.min(1, (now - t0) / duration));
+        const e = f < 0.5 ? 4 * f * f * f : 1 - ((-2 * f + 2) ** 3) / 2;
+        if (id !== scrollRun) { done(); return; }
+        box.scrollTo({ top: from + (to - from) * e, behavior: 'instant' });
+        if (f < 1) requestAnimationFrame(step); else done();
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  /** De speelhoogte: precies tussen de instellingenbalk en de dobbelstenen. */
+  function scrollToPlay() {
+    const anchor = els.dice.classList.contains('hidden') ? els.rolloff : els.dice;
+    const bar = els.tools.getBoundingClientRect();
+    const top = anchor.getBoundingClientRect().top;
+    return glide((bar.bottom + top) / 2 - headerHeight());
+  }
+
+  /** Naar de vier rijen van de scorekaart, als die niet helemaal in beeld zijn. */
+  function scrollToRows() {
+    const rows = els.stage.querySelector('.qx-rows');
+    if (!rows || fullyVisible(rows)) return;
+    const r = rows.getBoundingClientRect();
+    const top = headerHeight();
+    glide(r.top - top - Math.max(8, (window.innerHeight - top - r.height) / 2));
+  }
+
+  // =================================================================
+  // INSTELLINGENBALK EN VOLLEDIG SCHERM
+  // =================================================================
+
+  let focusMode = false;   // terugval voor o.a. iPhone, dat geen echt volledig scherm kent
+  const isFullscreen = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement) || focusMode;
+
+  function syncTools() {
+    const full = isFullscreen();
+    document.body.classList.toggle('qx-fullscreen', full);
+    const [sound, screen] = ['sound', 'fullscreen'].map((k) => els.tools.querySelector(`[data-tool="${k}"]`));
+    sound.setAttribute('aria-pressed', String(prefs.sound));
+    sound.textContent = prefs.sound ? '🔊 Geluid dobbelstenen' : '🔇 Geluid dobbelstenen';
+    screen.setAttribute('aria-pressed', String(full));
+    screen.textContent = full ? '⛶ Sluit volledig scherm' : '⛶ Volledig scherm';
+  }
+
+  async function toggleFullscreen() {
+    const h = document.documentElement;
+    if (isFullscreen()) {
+      focusMode = false;
+      try { if (document.fullscreenElement) await document.exitFullscreen(); else document.webkitExitFullscreen?.(); } catch { /* al dicht */ }
+    } else {
+      try { if (h.requestFullscreen) await h.requestFullscreen(); else if (h.webkitRequestFullscreen) h.webkitRequestFullscreen(); else focusMode = true; } catch { focusMode = true; }
+    }
+    onScreenChange();
+  }
+
+  function onScreenChange() {
+    syncTools();
+    app.scrollTop = 0;
+    fitCard();
+    requestAnimationFrame(redrawAllDice);
+  }
+
+  /**
+   * Volledig scherm op een breed scherm: de scorekaart past altijd in zijn geheel in beeld, en
+   * de linkerkolom (dobbelstenen, spelers, volgende ronde) staat met zijn midden precies op het
+   * midden van de scorekaart.
+   */
+  function fitCard() {
+    els.stage.style.maxWidth = '';
+    els.dice.style.marginTop = '';
+    if (!game || !document.body.classList.contains('qx-fullscreen') || !window.matchMedia('(min-width: 900px) and (orientation: landscape)').matches) return;
+    const wrap = els.stage.firstElementChild;
+    if (!wrap || els.stage.classList.contains('hidden') || game.phase === 'over') return;
+    wrap.classList.remove('qx-swap-in');
+    const room = window.innerHeight - (els.stage.getBoundingClientRect().top + app.scrollTop) - 12;
+    for (let i = 0; i < 4 && wrap.offsetHeight > room; i += 1) {
+      els.stage.style.maxWidth = `${Math.floor(wrap.offsetWidth * Math.max(0.8, room / wrap.offsetHeight))}px`;
+    }
+    if (els.dice.classList.contains('hidden')) return;
+    const card = (wrap.querySelector('.qx-card') || wrap).getBoundingClientRect();
+    const first = els.dice.getBoundingClientRect();
+    const last = (els.after.classList.contains('hidden') ? els.tabs : els.after).getBoundingClientRect();
+    const shift = (card.top + card.bottom) / 2 - (first.top + last.bottom) / 2;
+    if (shift > 0) els.dice.style.marginTop = `${Math.round(shift)}px`;
+  }
+
+  els.tools.addEventListener('click', (e) => {
+    const tool = e.target.closest('[data-tool]')?.dataset.tool;
+    if (tool === 'fullscreen') toggleFullscreen();
+    if (tool !== 'sound') return;
+    prefs.sound = !prefs.sound;
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* geen opslag */ }
+    syncTools();
+    if (prefs.sound) playDice(400);
+  });
+  document.addEventListener('fullscreenchange', onScreenChange);
+  document.addEventListener('webkitfullscreenchange', onScreenChange);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && focusMode) { focusMode = false; onScreenChange(); } });
+  window.addEventListener('resize', () => requestAnimationFrame(fitCard));
+  syncTools();
+
+  // =================================================================
+  // GETALLEN INTIKKEN (2 t/m 12)
+  // =================================================================
+  // Een getal zet of wist dat getal in alle rijen van de getoonde kaart, slim:
+  //   1e keer: alleen de gunstige rijen (weinig overgeslagen vakjes); is alles even (on)gunstig, dan alles
+  //   nog eens: ook de rest
+  //   staat alles al: dan gaat alles weer weg
+
+  const GOOD_SKIP = 2;   // zoveel vakjes overslaan is altijd nog prima
+  const indexOf = (row, num) => (ROW_INFO[row].asc ? num - 2 : 12 - num);
+
+  async function typeNumber(num) {
+    const p = game.selected;
+    const marked = ROW_KEYS.filter((row) => game.marks.some((m) => m.p === p && m.row === row && m.idx === indexOf(row, num)));
+    const options = ROW_KEYS.map((row) => {
+      const idx = indexOf(row, num);
+      const res = tryAdd(p, row, idx);
+      if (!res.ok) return { row, idx, ok: false, code: res.code };
+      const set = effSet(p, row);
+      const right = set.size ? Math.max(...set) : -1;
+      const skipped = idx - right - 1 - (res.cells.length - 1);   // vakjes die hierdoor verloren gaan
+      return { row, idx, ok: true, cost: Math.max(0, skipped - (idx === LAST ? 3 : 0)) };
+    });
+    let add = options.filter((o) => o.ok);
+
+    if (add.length) {
+      if (!marked.length) {
+        const best = Math.min(...add.map((o) => o.cost));
+        add = add.filter((o) => o.cost <= Math.max(GOOD_SKIP, best + 2));
+      }
+      const fresh = [];
+      add.forEach(({ row, idx }) => {
+        const res = tryAdd(p, row, idx);
+        if (!res.ok) return;
+        res.cells.forEach((j) => {
+          game.marks.push({ p, row, idx: j, ...(j === idx ? {} : { auto: num }) });
+          fresh.push(`${p}:${row}:${j}`);
+        });
+      });
+      if (p === game.active) game.pendingFail = false;
+      game.fresh = new Set(fresh);
+      render();
+      return;
+    }
+
+    if (marked.length) {
+      const gone = new Set(game.marks.filter((m) => m.p === p && marked.includes(m.row) && (m.idx === indexOf(m.row, num) || m.auto === num)));
+      // een slot-kruisje dat zonder deze niet meer mag, gaat mee
+      const rest = () => game.marks.filter((m) => m.p === p && !gone.has(m));
+      while (!validMarks(p, rest()).ok) {
+        const lock = rest().find((m) => m.idx === LAST);
+        if (!lock) break;
+        gone.add(lock);
+      }
+      game.busy = true;
+      gone.forEach((m) => els.stage.querySelector(`.qx-cell[data-p="${p}"][data-row="${m.row}"][data-idx="${m.idx}"]`)?.classList.add('is-unmarking'));
+      await wait(200);
+      game.marks = game.marks.filter((m) => !gone.has(m));
+      game.fresh = new Set();
+      game.busy = false;
+      render();
+      return;
+    }
+
+    toast(options.some((o) => o.code === 'need5') ? `Minstens ${MIN_TO_LOCK} kruisjes nodig om deze rij te sluiten.` : `${num} kun je nu niet aankruisen.`, 'warn', 2200);
+  }
+
+  let firstDigit = null;   // de "1" van 10, 11 of 12
+  let digitTimer = null;
+  document.addEventListener('keydown', (event) => {
+    if (!/^[0-9]$/.test(event.key) || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!game || game.phase !== 'play' || game.busy || game.finishing || !els.modal.classList.contains('hidden')) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName || '')) return;
+    event.preventDefault();
+    clearTimeout(digitTimer);
+    const key = Number(event.key);
+    const teen = firstDigit === 1 && key <= 2;
+    firstDigit = null;
+    if (!teen && key === 1) {
+      firstDigit = 1;
+      digitTimer = setTimeout(() => { firstDigit = null; }, DIGIT_WAIT);
+      scrollToRows();
+      return;
+    }
+    const num = teen ? 10 + key : key;
+    if (num < 2) return;
+    scrollToRows();
+    typeNumber(num);
+  });
 
   // =================================================================
   // EVENTS

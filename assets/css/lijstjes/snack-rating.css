@@ -212,8 +212,7 @@ a.snack-card-name:hover {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  max-width: 480px;
-  margin-inline: auto;
+  /* Even breed als het lege-lijst-vak erboven: de hele kolom */
   margin-bottom: var(--space-3);
   background: var(--color-surface);
   border-radius: var(--radius);

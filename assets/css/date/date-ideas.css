@@ -2,13 +2,19 @@
     PAGE: DATE IDEAS (date.html)
     ============================================================= */
 
-/* Row of "Binnen"/"Buiten" choice buttons in the hero */
+/* Row of "Binnen"/"Buiten" choice buttons, on the page below the hero */
 .hero-buttons {
   display: flex;
   justify-content: center;
   align-items: center;
   gap: var(--space-6);
   flex-wrap: wrap;
+}
+
+.date-actions {
+  width: min(90%, var(--container));
+  margin-inline: auto;
+  padding-top: var(--space-6);
 }
 
 /* Buttons animate in on page load */

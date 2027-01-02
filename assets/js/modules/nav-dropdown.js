@@ -41,7 +41,7 @@ function renderItem(page) {
   const isAvailable = page.status === 'available' && page.href;
 
   if (isAvailable) {
-    return `<a href="${siteRootUrl(page.href)}" role="menuitem">${escapeHtml(page.title)}</a>`;
+    return `<a href="${siteRootUrl(page.href)}" role="menuitem"><span class="nav-menu-label">${escapeHtml(page.title)}</span></a>`;
   }
 
   // Not available yet: shown greyed out and unclickable, without a badge.
@@ -55,7 +55,7 @@ function renderGroup(group) {
     .map((item) => `
         <a href="${siteRootUrl(item.href)}" role="menuitem">
           ${item.emoji ? `<span class="nav-submenu-icon" aria-hidden="true">${escapeHtml(item.emoji)}</span>` : ''}
-          <span>${escapeHtml(item.label)}</span>
+          <span class="nav-menu-label">${escapeHtml(item.label)}</span>
         </a>`)
     .join('');
 
@@ -63,7 +63,7 @@ function renderGroup(group) {
     <div class="nav-submenu-item" data-submenu-group="${id}">
       <button type="button" class="nav-submenu-trigger" id="navSubmenuBtn-${id}" role="menuitem"
               aria-haspopup="menu" aria-expanded="false" aria-controls="navSubmenu-${id}">
-        <span>${escapeHtml(group.title)}</span>
+        <span class="nav-menu-label">${escapeHtml(group.title)}</span>
         <span class="nav-submenu-chevron" aria-hidden="true">›</span>
       </button>
       <div class="nav-submenu" id="navSubmenu-${id}" role="menu" aria-labelledby="navSubmenuBtn-${id}" data-placement="right">
@@ -123,9 +123,20 @@ export function initNavDropdown() {
     const isOpen = dropdown.classList.toggle('open');
     trigger.setAttribute('aria-expanded', String(isOpen));
     if (!isOpen) closeSubmenus();
-    // Meer is nu zichtbaar en dus meetbaar: bepaal alvast aan welke kant elk submenu komt,
-    // zodat de pijl in de knop meteen de goede kant op wijst.
-    else submenus.forEach((sub) => sub.refresh());
+    // Meer is nu zichtbaar en dus meetbaar: bepaal alvast aan welke kant elk submenu komt.
+    else {
+      setOrigin();
+      submenus.forEach((sub) => sub.refresh());
+    }
+  }
+
+  // Laat het menu vanuit de knop "Meer" groeien. offsetLeft/Width negeren de transform.
+  function setOrigin() {
+    const bar = menu.offsetParent;
+    if (!bar) return;
+    const button = trigger.getBoundingClientRect();
+    const menuLeft = bar.getBoundingClientRect().left + menu.offsetLeft - menu.offsetWidth / 2;
+    menu.style.setProperty('--origin-x', `${button.left + button.width / 2 - menuLeft}px`);
   }
 
   trigger.addEventListener('click', (event) => {
@@ -264,7 +275,7 @@ function setupSubmenu(item, menu) {
     top = clamp(top, VIEWPORT_MARGIN, viewportHeight - height - VIEWPORT_MARGIN);
 
     panel.dataset.placement = placement;
-    item.dataset.placement = placement; // laat de pijl (›/‹/⌄) in de knop de goede kant op wijzen
+    item.dataset.placement = placement;
     panel.style.left = `${left - menuRect.left}px`;
     panel.style.top = `${top - menuRect.top}px`;
   }

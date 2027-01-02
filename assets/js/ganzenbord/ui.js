@@ -10,11 +10,11 @@ import { openShop } from './shop.js';
 import { modeById } from './modes/index.js';
 import { layoutBoard } from './geometry.js';
 import { createBoardView } from './board-view.js';
-import { createDie } from './die.js';
+import { createDie, planThrows, DIE_GAP } from './die.js';
 import { createSetup } from './setup.js';
 import { gooseSvg } from './art.js';
 import { icon } from './icons.js';
-import { tileScene } from './tiles.js';
+import { tileScene, sceneOptions } from './tiles.js';
 import { setWait, holdSign, holding } from './poses.js';
 import { ANIMATIONS, walk, dive, put, posOf, say, burst, sleep, floater } from './fx.js';
 import { sfx, setSound } from './sound.js';
@@ -177,7 +177,7 @@ export function initGanzenbord() {
     if (prefs.noStories) { await sleep(700); return; }
     el.story.hidden = false;
     el.story.innerHTML = `<div class="gb-story-card" style="--pc:${p.color}" role="dialog" aria-label="${escapeHtml(tile.title)}">
-      <svg class="gb-scene" viewBox="-62 -58 124 90" aria-hidden="true">${tileScene(tile, p.look, p.color)}</svg>
+      <svg class="gb-scene" viewBox="-62 -58 124 90" aria-hidden="true">${tileScene(tile, p.look, p.color, pos === null ? {} : sceneOptions(mode, pos))}</svg>
       ${pos === null ? '' : `<p class="gb-story-where">Vak ${pos}</p>`}<h3>${escapeHtml(tile.title)}</h3><p>${escapeHtml(tile.text)}</p>
       <button type="button" class="btn btn-primary">Verder</button></div>`;
     fit();
@@ -256,11 +256,12 @@ export function initGanzenbord() {
   (function shove() {
     tokens.forEach((t) => dice.forEach((d) => d.nudge(posOf(t))));
     const live = dice.filter((d) => d.shown);
-    live.forEach((a, i) => live.slice(i + 1).forEach((b) => {
+    // Rollende stenen gaan door elkaar heen; alleen stenen die stilliggen schuiven uit elkaar.
+    const still = live.filter((d) => !d.rolling);
+    still.forEach((a, i) => still.slice(i + 1).forEach((b) => {
       const dx = b.pos.x - a.pos.x || 1; const dy = b.pos.y - a.pos.y; const d = Math.hypot(dx, dy);
-      if (d >= 72) return;
-      if ((a.rolling || b.rolling) && d < 66) sfx.clack(0.15);
-      const m = (72 - d) / 2 / d;
+      if (d >= DIE_GAP - 6) return;
+      const m = (DIE_GAP - 6 - d) / 2 / d;
       a.push(-dx * m, -dy * m);
       b.push(dx * m, dy * m);
     }));
@@ -518,7 +519,10 @@ export function initGanzenbord() {
     const from = used[0].pos;
     const out = Math.atan2(from.y - c.y, from.x - c.x) + between(-1.1, 1.1);
     const far = between(460, 760);
-    await Promise.all(used.map((d, k) => d.roll(rolls[k], 1600 + k * 150, out + (k - (count - 1) / 2) * 0.45, far + k * 50)));
+    // vooraf kiezen waar elke steen stil komt te liggen, zodat ze niet op elkaar eindigen
+    const throws = planThrows(used.map((d, k) => ({ from: d.pos, angle: out + (k - (count - 1) / 2) * 0.45, distance: far + k * 50 })),
+      dice.filter((d) => d.shown && !used.includes(d)).map((d) => d.pos));
+    await Promise.all(used.map((d, k) => d.roll(rolls[k], 1600 + k * 150, throws[k].angle, throws[k].distance)));
     announce(`${p.name} gooit ${rolls.join(' en ')}`);
     if (rolls[0] === mode.bonusRoll) cheer('ZES!');
     else if (mode.bonusAt && rolls[0] + rolls[1] >= mode.bonusAt) cheer('WAUW!');
@@ -608,6 +612,7 @@ export function initGanzenbord() {
         await story(state.players[state.current], { type: 'event', ...ev }, null);
       } else if (ev.type === 'finish') {
         shown[i].rank = ev.rank;
+        shown[i].pos = mode.lastTile;
         renderScore();
         const s = poolSpot(ev.rank);
         const c = layout.center;

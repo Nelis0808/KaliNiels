@@ -9,6 +9,13 @@ const foot = (x, y) => `<g transform="translate(${x} ${y}) rotate(35)">${s('#ff9
 
 export const ICONS = {
   poten: foot(-10, 8) + foot(5, -8) + l('M8 15h12m-6-6l6 6-6 6', '#c8482b', 4),
+  // Standaard: een rustige gans
+  gansje: l('M-6 17v6m-5 0h10M7 17v6m-5 0h10', '#ff9f1c', 3)
+    + s('#fff', 'M-21 1l8 4q3-5 12-5h5q-2-6 0-11 2-9 10-9t9 9q0 4-3 7-4 5-1 9 5 4 4 9-3 14-22 14-19 0-22-27z')
+    + s('#ff9f1c', 'M16-14q8 0 10 5-5 3-11 1z', 2) + c(I, 10, -13, 1.8) + s('#e0433a', 'M4-2q6 4 12 1l1 5q-7 4-14 0z', 2) + l('M-12 9q6 8 18 5', I, 2),
+  // Super Hectisch: een tornado met bliksem en een muntje
+  superstorm: [0, 1, 2, 3].map((i) => `<ellipse cx="${(i % 2 ? -2 : -7)}" cy="${-15 + i * 10}" rx="${17 - i * 3.5}" ry="5" fill="#d9c8ff" stroke="${I}" stroke-width="2.5"/>`).join('')
+    + s('#ffd23f', 'M13-24L4-3h8L7 16l18-25h-9l6-15z') + c('#ffd23f', 17, 17, 7) + l('M17 13.5v7', I, 2),
   slaap: s('#ffd23f', 'M-4-18q-16 6-14 22t24 14q14-4 14-14-18 8-26-4t2-18z') + l('M4-18h10l-10 10h10M16-4h6l-6 6h6', I, 2.5),
   brood: s('#e8a44c', 'M-20 4q-2-18 20-18t20 18v10h-40z') + l('M-10-8l-4 10M2-11l-4 11M13-8l-3 10'),
   spiegel: c('#bfe9fb', -2, -5, 15) + l('M9 6l11 13', '#8a5230', 7) + l('M-10-8q3-7 10-7', '#fff'),

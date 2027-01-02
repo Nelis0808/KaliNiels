@@ -979,3 +979,47 @@ button.qx-fail { padding: 0; font: inherit; cursor: default; transition: transfo
   .qx-die.qx-die-fly { opacity: 0; }
   .qx-cell.is-valid { box-shadow: 0 0 0 4px #fff; }
 }
+
+/* == INSTELLINGENBALK (zoals bij Ganzenbord) == */
+.qx-tools { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-bottom: var(--space-5); }
+.qx-chip { border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); border-radius: var(--radius-full); padding: 4px 12px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+.qx-chip[aria-pressed='true'] { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+/* genoeg hoogte om altijd naar de speelhoogte te kunnen scrollen */
+.qx-game:not(.hidden) { min-height: calc(100vh - 60px); }
+
+/* == VOLLEDIG SCHERM == */
+body.qx-fullscreen [data-include], body.qx-fullscreen .navbar, body.qx-fullscreen .hero, body.qx-fullscreen .ttt-back, body.qx-fullscreen .skip-link { display: none; }
+body.qx-fullscreen { overflow: hidden; }
+body.qx-fullscreen #qxApp { position: fixed; inset: 0; z-index: 1000; width: 100%; max-width: 100%; margin: 0; padding: 10px; overflow: auto; background: var(--color-bg); }
+body.qx-fullscreen .qx-game:not(.hidden) { min-height: 0; max-width: 940px; margin-inline: auto; }
+body.qx-fullscreen .qx-tools { margin-bottom: var(--space-3); }
+
+/* Breed scherm: links dobbelstenen en spelers, rechts de scorekaart */
+@media (min-width: 900px) and (orientation: landscape) {
+  body.qx-fullscreen .qx-game:not(.hidden) {
+    max-width: 1500px;
+    display: grid;
+    grid-template-columns: minmax(360px, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto auto auto auto 1fr;
+    grid-template-areas: 'tools tools' 'dice stage' 'tabs stage' 'after stage' '. stage';
+    column-gap: var(--space-5);
+    align-items: start;
+    align-content: start;
+    height: 100%;
+  }
+  body.qx-fullscreen .qx-tools { grid-area: tools; }
+  body.qx-fullscreen .qx-rolloff { grid-column: 1 / -1; width: min(100%, 760px); justify-self: center; }
+  body.qx-fullscreen .qx-end { grid-column: 1 / -1; width: min(100%, 900px); justify-self: center; }
+  body.qx-fullscreen .qx-dice { grid-area: dice; padding: 38px 60px 38px 12px; }
+  body.qx-fullscreen .qx-dice-row { gap: clamp(4px, .8vw, 14px); }
+  body.qx-fullscreen .qx-dice-row .qx-die { --ds: clamp(30px, 3.8vw, 58px); }
+  body.qx-fullscreen .qx-tabs { grid-area: tabs; }
+  body.qx-fullscreen .qx-after { grid-area: after; }
+  body.qx-fullscreen .qx-stage { grid-area: stage; width: 100%; justify-self: center; margin-top: 0; }
+  /* na afloop staat de kaart gewoon onder de uitslag */
+  body.qx-fullscreen .qx-end:not(.hidden) ~ .qx-tabs, body.qx-fullscreen .qx-end:not(.hidden) ~ .qx-stage { grid-area: auto; grid-column: 1 / -1; }
+}
+
+/* Volledig scherm: hooguit 2 spelers naast elkaar. 4 = 2x2, 3 = 2 boven en 1 in het midden eronder. */
+body.qx-fullscreen .qx-tabs:not(.hidden) { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
+body.qx-fullscreen .qx-tabs > * { flex: 0 0 calc(50% - var(--space-3) / 2); box-sizing: border-box; min-width: 0; }

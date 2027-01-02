@@ -378,3 +378,21 @@ body.dl-modal-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .dl-card { transition: none; }
 }
+
+/* == ZOEKBALK (Dealtjes en Producten) == */
+.dl-search, .pr-search { display: inline-flex; flex: 1 1 260px; min-width: 220px; max-width: 360px; }
+.dl-search input, .pr-search input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+.dl-search input:focus-visible, .pr-search input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+@media (max-width: 560px) {
+  .dl-search, .pr-search { max-width: none; min-width: 0; flex-basis: 100%; }
+}

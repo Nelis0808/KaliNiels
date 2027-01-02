@@ -33,17 +33,25 @@ export function createSetup({ root, hasSave, onStart, onResume, prefs, onPref })
     const used = new Set(players.map((p) => p.color));
     const open = [...root.querySelectorAll('.gb-customize')].map((d) => d.open);
     root.innerHTML = `
-      <div class="gb-setup-head"><h2>Welke ganzen doen er mee?</h2><div class="gb-toggles">${[['firstWins', 'Stoppen bij de eerste gans'], ['noStories', 'Geen verhaaltjes'], ['sound', 'Geluid']].map(([k, l]) => `<button type="button" class="gb-toggle" data-act="pref" data-v="${k}" aria-pressed="${Boolean(prefs[k])}">${l}</button>`).join('')}</div></div>
-      <div class="gb-toggles">${[['', 'Los'], ['1', 'Teams']].map(([v, l]) => `<button type="button" class="gb-toggle" data-act="teams" data-v="${v}" aria-pressed="${teamPlay === Boolean(v)}">${l}</button>`).join('')}</div>
-      <div class="gb-modes" role="radiogroup" aria-label="Spelmodus">
-        ${MODES.map((m) => `<button type="button" class="gb-mode" role="radio" data-act="mode" data-v="${m.id}" aria-checked="${m.id === modeId}" ${m.available ? '' : 'disabled'}>${icon(m.id === 'hectisch' ? 'wervelwind' : 'poten', 46)}<b>${m.name}</b><small>${m.description}</small></button>`).join('')}
+      <div class="gb-options" role="group" aria-label="Spelinstellingen">
+        <div class="gb-optgroup" role="group" aria-labelledby="gbOptSettings">
+          <span class="gb-optlabel" id="gbOptSettings">Settings:</span>
+          <div class="gb-toggles">${[['firstWins', 'Stoppen bij de eerste gans'], ['noStories', 'Geen verhaaltjes'], ['sound', 'Geluid']].map(([k, l]) => `<button type="button" class="gb-toggle" data-act="pref" data-v="${k}" aria-pressed="${Boolean(prefs[k])}">${l}</button>`).join('')}</div>
+        </div>
+        <div class="gb-optgroup" role="group" aria-labelledby="gbOptMode">
+          <span class="gb-optlabel" id="gbOptMode">Gamemode:</span>
+          <div class="gb-toggles">${[['', 'Los'], ['1', 'Teams']].map(([v, l]) => `<button type="button" class="gb-toggle" data-act="teams" data-v="${v}" aria-pressed="${teamPlay === Boolean(v)}">${l}</button>`).join('')}</div>
+        </div>
       </div>
-      ${teamPlay ? `<div class="gb-teams">${Object.entries(info).filter(([t]) => players.some((p) => p.team === t)).map(([t, x]) => `<div style="--pc:${x.color}"><input type="text" class="gb-teamname" data-t="${t}" value="${escapeHtml(x.name)}" maxlength="16" aria-label="Naam van team ${t}"><span>${players.filter((p) => p.team === t).map((p) => escapeHtml(p.name)).join(', ') || 'nog leeg'}</span></div>`).join('')}</div>` : ''}
+      <div class="gb-modes" role="radiogroup" aria-label="Spelmodus">
+        ${MODES.map((m) => `<button type="button" class="gb-mode" role="radio" data-act="mode" data-v="${m.id}" aria-checked="${m.id === modeId}" ${m.available ? '' : 'disabled'}>${icon({ standaard: 'gansje', hectisch: 'wervelwind', super: 'superstorm' }[m.id] || 'poten', 46)}<b>${m.name}</b><small>${m.description}</small></button>`).join('')}
+      </div>
+      ${teamPlay ? `<div class="gb-teams">${Object.entries(info).filter(([t]) => players.some((p) => p.team === t)).map(([t, x]) => `<div style="--pc:${x.color}"><input type="text" class="gb-teamname" data-t="${t}" data-default="Team ${t}" value="${escapeHtml(x.name)}" maxlength="16" aria-label="Naam van team ${t}"><span>${players.filter((p) => p.team === t).map((p) => escapeHtml(p.name)).join(', ') || 'nog leeg'}</span></div>`).join('')}</div>` : ''}
       <div class="gb-setup-grid">
         ${players.map((p, i) => `
         <section class="gb-pcard" style="--pc:${teamPlay && p.team ? info[p.team].color : p.color}" aria-label="Speler ${i + 1}">
           <header><span class="gb-num-badge">${i + 1}</span>
-            <input type="text" class="gb-name" data-i="${i}" value="${escapeHtml(p.name)}" maxlength="16" aria-label="Naam van speler ${i + 1}">
+            <input type="text" class="gb-name" data-i="${i}" data-default="Speler ${i + 1}" value="${escapeHtml(p.name)}" maxlength="16" aria-label="Naam van speler ${i + 1}">
             ${players.length > (teamPlay ? 3 : PLAYERS.min) ? `<button type="button" class="gb-x" data-act="remove" data-i="${i}" aria-label="Speler ${i + 1} verwijderen">✕</button>` : ''}</header>
           <div class="gb-preview">${gooseSvg(p.look, teamPlay && p.team ? info[p.team].color : p.color, 110)}</div>
           ${teamPlay ? `<p>Team</p><div class="gb-row">${chips([['A', 'A'], ['B', 'B'], ['C', 'C'], ['D', 'D']], p.team || '', 'team', i)}</div>${players.findIndex((q) => q.team === p.team) === i ? `<p>Teamkleur</p><div class="gb-row">${swatches(COLORS.map((c) => [c.value, c.label]), info[p.team].color, 'tcolor', p.team, new Set(Object.values(info).map((o) => o.color)))}</div>` : ''}` : ''}
@@ -82,7 +90,7 @@ export function createSetup({ root, hasSave, onStart, onResume, prefs, onPref })
   }
   window.addEventListener('resize', fitAdd);
 
-  root.onchange = (e) => { if (e.target.dataset.t) render(); };
+  root.onchange = (e) => { const { t } = e.target.dataset; if (t) { info[t].name = info[t].name.trim() || `Team ${t}`; render(); } };
   root.oninput = (e) => { if (e.target.dataset.t) info[e.target.dataset.t].name = e.target.value; if (e.target.classList.contains('gb-name')) players[e.target.dataset.i].name = e.target.value; };
   root.onclick = (e) => {
     const b = e.target.closest('[data-act]');

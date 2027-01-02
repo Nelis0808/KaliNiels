@@ -34,3 +34,11 @@
   .hero > .container > h1:first-child { text-box: trim-start cap alphabetic; }
   .hero > .container > p:last-child   { text-box: trim-end cap alphabetic; }
 }
+
+/* Doorlink-knoppen onder de hero-tekst (receptenpagina's) */
+.hero-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}

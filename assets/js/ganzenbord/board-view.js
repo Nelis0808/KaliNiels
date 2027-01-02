@@ -6,7 +6,7 @@
 // =================================================================
 import { VIEW } from './geometry.js';
 import { INK } from './art.js';
-import { tileScene } from './tiles.js';
+import { tileScene, sceneOptions } from './tiles.js';
 import { scenery, border, resort } from './scenery.js';
 
 export const TILE_STYLE = {
@@ -56,7 +56,7 @@ function boardSvg(mode, layout) {
       // tafereel, geknipt op de vorm van het vak, met het nummer op een wit schildje
       clips.push(`<clipPath id="gbclip${t.n}"><polygon points="${t.outline}"/></clipPath>`);
       const y = t.y + 30 * k;
-      art = `<g clip-path="url(#gbclip${t.n})"><g transform="translate(${t.x} ${t.y}) scale(${k * 1.05})">${[5, 27, 36, 39, 63].includes(t.n) && mode.id === 'standaard' ? `<g transform="scale(-1 1)">${tileScene(special)}</g>` : tileScene(special)}</g></g>
+      art = `<g clip-path="url(#gbclip${t.n})"><g transform="translate(${t.x} ${t.y}) scale(${k * 1.05})">${tileScene(special, undefined, undefined, sceneOptions(mode, t.n))}</g></g>
         <polygon class="gb-edge" points="${t.outline}"/>
         <rect x="${t.x - 22 * k - 2}" y="${y - 13 * k - 2}" width="${44 * k + 4}" height="${25 * k + 4}" rx="${9 * k}" class="gb-badge" style="stroke:${TILE_STYLE[special.type]}"/>
         <text x="${t.x}" y="${y + 8 * k}" class="gb-num">${t.n}</text>`;
@@ -75,6 +75,23 @@ function boardSvg(mode, layout) {
     ${ladders(mode, layout)}
     ${resort(layout, mode.lastTile)}
   </svg>` };
+}
+
+// ---- lettertype voor de tegels ----
+// Een SVG die als plaatje wordt getekend kent de lettertypes van de pagina niet; daarom gaat het mee.
+let fontFace = null;
+function boardFont() {
+  fontFace ||= (async () => {
+    const href = document.querySelector('link[href*="fonts.googleapis.com/css"]')?.href;
+    const css = await (await fetch(href)).text();
+    const blocks = css.match(/@font-face\s*{[^}]*}/g).filter((b) => b.includes("'Inter'"));
+    const block = blocks.find((b) => b.includes('U+0000-00FF') && /font-weight:\s*800/.test(b)) || blocks.find((b) => b.includes('U+0000-00FF')) || blocks[0];
+    const url = block.match(/url\(([^)]+)\)/)[1].replace(/['"]/g, '');
+    const blob = await (await fetch(url)).blob();
+    const data = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(blob); });
+    return block.replace(/url\([^)]+\)/, `url(${data})`).replace(/unicode-range:[^;}]+;?/, '');
+  })().catch(() => { fontFace = null; return ''; });
+  return fontFace;
 }
 
 // ---- vlinders: fladderen willekeurig rond, vliegen weg en komen terug ----
@@ -131,31 +148,49 @@ export function createBoardView(el, mode, layout) {
   const cam = { x: VIEW.w / 2, y: VIEW.h / 2, z: 0.4, vx: 0, vy: 0, vz: 0 };
   let manual = null;
   let drawn = '';
-  let moving = false;
-  let still = 0;
+  let lastZ = 0;
   let prev = { x: VIEW.w / 2, y: VIEW.h / 2 };
   const lead = { x: 0, y: 0 };
   let last = performance.now();
   let raf = 0;
-  let shot = null; // bitmap van de bordtekening
+  // ---- altijd scherp ----------------------------------------------------
+  // De bordtekening wordt vooraf op precies de schermresolutie in tegels getekend. Die tegels
+  // blijven altijd staan (bewegen kost dan niets en er wordt nooit een kleiner plaatje opgerekt).
+  //   ver   = het hele landschap, op de resolutie van "Hele bord"
+  //   dichtbij = het speelveld binnen het hek, op de resolutie van "Focus"
+  // Is er nog niets (of te klein) getekend, dan is de echte SVG zichtbaar, die is ook scherp.
+  let shots = null;    // { far, near, farScale, nearScale }
   let version = 0;
-  let live = false; // true: altijd de echte tekening (vakken wisselen)
-  const swap = (on) => {
-    const svg = el.querySelector('.gb-art');
-    const use = Boolean(on && shot && !live);
-    svg.style.visibility = use ? 'hidden' : '';
-    if (shot) shot.style.opacity = use ? '1' : '0';
+  let live = false;    // true: altijd de echte tekening (vakken wisselen)
+  const dense = mode.laps <= 2 ? 1 : 1.35;
+  const fit = () => Math.min(el.clientWidth / VIEW.w, el.clientHeight / VIEW.h) || 0.3;
+  const MAX_PIXELS = 64e6;
+  const needed = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const near = fit() * ZOOMS.big * dense * dpr;
+    return { near: Math.min(near, Math.sqrt(MAX_PIXELS / (VIEW.w * VIEW.h))), far: fit() * dpr };
   };
-  const PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-linejoin', 'stroke-linecap', 'stroke-dasharray', 'stroke-opacity', 'fill-opacity', 'opacity', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'dominant-baseline', 'paint-order', 'display'];
-  async function bake() {
-    const id = ++version;
-    await document.fonts.ready;
+  const sharpEnough = () => {
+    if (!shots) return false;
+    const n = needed();
+    return shots.nearScale >= n.near * 0.98 && shots.farScale >= n.far * 0.98;
+  };
+  function show(near) {
     const svg = el.querySelector('.gb-art');
-    if (!svg || id !== version) return;
-    const box = svg.viewBox.baseVal;
-    const w = svg.width.baseVal.value; const h = svg.height.baseVal.value;
-    // 0,6 = vloeiend tijdens bewegen; hoger is scherper maar zwaarder. Stil staat het altijd scherp.
-    const k = Math.min(0.6, Math.sqrt(14e6 / (w * h)));
+    if (!svg) return;
+    const use = !live && sharpEnough();
+    svg.style.visibility = use ? 'hidden' : '';
+    if (!shots) return;
+    // vult het speelveld het hele beeld, dan hoeft de laag eronder niet mee te bewegen
+    const w = el.clientWidth / cam.z / 2; const h = el.clientHeight / cam.z / 2;
+    const covered = near && cam.x - w >= -1 && cam.x + w <= VIEW.w + 1 && cam.y - h >= -1 && cam.y + h <= VIEW.h + 1;
+    shots.far.style.visibility = use && !(covered && performance.now() >= gliding) ? '' : 'hidden';
+    shots.near.style.visibility = use && near ? '' : 'hidden';
+  }
+
+  const PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-linejoin', 'stroke-linecap', 'stroke-dasharray', 'stroke-opacity', 'fill-opacity', 'opacity', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'dominant-baseline', 'paint-order', 'display'];
+  /** De tekening als losse SVG-tekst, met alle opmaak en het lettertype erin. */
+  async function serialize(svg) {
     const copy = svg.cloneNode(true);
     const from = svg.querySelectorAll('*'); const to = copy.querySelectorAll('*');
     from.forEach((node, i) => {
@@ -163,34 +198,85 @@ export function createBoardView(el, mode, layout) {
       to[i].setAttribute('style', PROPS.map((n) => `${n}:${css.getPropertyValue(n)}`).join(';'));
     });
     copy.removeAttribute('style'); copy.removeAttribute('class');
-    copy.setAttribute('width', w * k); copy.setAttribute('height', h * k);
-    if (!box || !box.width) copy.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
-    const img = new Image();
-    img.src = url;
-    try { await img.decode(); } catch { return; } finally { URL.revokeObjectURL(url); }
-    if (id !== version || !svg.isConnected) return;
-    const canvas = document.createElement('canvas');
-    canvas.className = 'gb-shot';
-    canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
-    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-    const css = getComputedStyle(svg);
-    Object.assign(canvas.style, { left: css.left, top: css.top, width: `${w}px`, height: `${h}px`, opacity: '0' });
-    shot?.remove();
-    svg.after(canvas);
-    shot = canvas;
+    const face = await boardFont();
+    if (face) {
+      const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+      style.textContent = face;
+      copy.prepend(style);
+    }
+    return new XMLSerializer().serializeToString(copy);
   }
-  setTimeout(bake, 0);
+
+  /** Teken een rechthoek van het bord (in bordcoördinaten) als raster van canvassen. */
+  async function raster(text, area, scale, id) {
+    const TILE = 2048;
+    const box = document.createElement('div');
+    box.className = 'gb-shot';
+    Object.assign(box.style, { left: `${area.x}px`, top: `${area.y}px`, visibility: 'hidden' });
+    const W = Math.ceil(area.w * scale); const H = Math.ceil(area.h * scale);
+    const end = text.indexOf('>');
+    const head = text.slice(0, end).replace(/ (width|height|viewBox)="[^"]*"/g, '');
+    const body = text.slice(end);
+    for (let py = 0; py < H; py += TILE) {
+      for (let px = 0; px < W; px += TILE) {
+        // 1 pixel overlap, zodat er nooit een naadje tussen de tegels zit
+        const w = Math.min(TILE + 1, W - px); const h = Math.min(TILE + 1, H - py);
+        const view = `${area.x + px / scale} ${area.y + py / scale} ${w / scale} ${h / scale}`;
+        const url = URL.createObjectURL(new Blob([`${head} width="${w}" height="${h}" viewBox="${view}"${body}`], { type: 'image/svg+xml' }));
+        const img = new Image();
+        img.src = url;
+        try { await img.decode(); } finally { URL.revokeObjectURL(url); }
+        if (id !== version) return null;
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        Object.assign(canvas.style, { left: `${px / scale}px`, top: `${py / scale}px`, width: `${w / scale}px`, height: `${h / scale}px` });
+        box.append(canvas);
+      }
+    }
+    return box;
+  }
+
+  const drop = (set) => set && [set.far, set.near].forEach((box) => {
+    box.querySelectorAll('canvas').forEach((c) => { c.width = 0; }); // geheugen direct vrijgeven
+    box.remove();
+  });
+  async function bake() {
+    const id = ++version;
+    await document.fonts.ready;
+    const svg = el.querySelector('.gb-art');
+    if (!svg || id !== version || !el.clientWidth) return;
+    const { near: nearScale, far: farScale } = needed();
+    try {
+      const text = await serialize(svg);
+      const far = await raster(text, { x: -400, y: -300, w: VIEW.w + 800, h: VIEW.h + 600 }, farScale, id);
+      const near = far && await raster(text, { x: 0, y: 0, w: VIEW.w, h: VIEW.h }, nearScale, id);
+      if (!near || id !== version || !svg.isConnected) return;
+      const old = shots;
+      shots = { far, near, farScale, nearScale };
+      svg.after(far, near);
+      show(zoomName !== 'all');
+      drop(old);
+    } catch { /* dan blijft de gewone tekening staan */ }
+  }
+  let rebake = 0;
+  const resized = new ResizeObserver(() => {
+    show(zoomName !== 'all');
+    clearTimeout(rebake);
+    rebake = setTimeout(() => {
+      const n = needed();
+      if (!shots || !sharpEnough() || shots.nearScale > n.near * 1.8) bake();
+    }, 150);
+  });
+  resized.observe(el);
   let first = true;
   let jump = false;
   let gliding = 0;
 
-  const fit = () => Math.min(el.clientWidth / VIEW.w, el.clientHeight / VIEW.h) || 0.3;
   function frame(now) {
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    const dense = zoomName === 'all' || mode.laps <= 2 ? 1 : 1.35;
-    const z = fit() * Math.max(1, ZOOMS[zoomName] * dense * zoomBoost);
+    const z = fit() * Math.max(1, ZOOMS[zoomName] * (zoomName === 'all' ? 1 : dense) * zoomBoost);
     let want = manual || (zoomName === 'all' ? { x: VIEW.w / 2, y: VIEW.h / 2 } : target());
     // nooit voorbij het hek kijken (tenzij het hele bord kleiner is dan het scherm)
     const clamp = (v, size, window) => (window >= size ? size / 2 : Math.min(size - window / 2, Math.max(window / 2, v)));
@@ -209,9 +295,10 @@ export function createBoardView(el, mode, layout) {
     if (now < gliding) { raf = requestAnimationFrame(frame); return; }
     world.style.transition = '';
     if (jump) {
-      jump = false; gliding = now + 380; drawn = '';
+      jump = false; gliding = now + 380; drawn = ''; lastZ = 0;
       Object.assign(cam, { x: clamp(want.x, VIEW.w, el.clientWidth / z), y: clamp(want.y, VIEW.h, el.clientHeight / z), z, vx: 0, vy: 0, vz: 0 });
-      world.style.willChange = 'transform'; moving = true; still = 0; swap(true);
+      world.style.willChange = 'auto';
+      if (zoomName !== 'all') show(true);
       world.style.transition = 'transform .36s cubic-bezier(.25,.7,.25,1)';
       world.style.transform = `translate(${el.clientWidth / 2 - cam.x * z}px, ${el.clientHeight / 2 - cam.y * z}px) scale(${z})`;
       raf = requestAnimationFrame(frame); return;
@@ -225,9 +312,13 @@ export function createBoardView(el, mode, layout) {
     if (transform !== drawn) {
       drawn = transform;
       world.style.transform = transform;
-      if (!moving) { moving = true; world.style.willChange = 'transform'; swap(true); }
-      still = 0;
-    } else if (moving && (still += dt) > 1.8) { moving = false; world.style.willChange = 'auto'; swap(false); }
+    }
+    // Alleen bij gelijke zoom als vaste laag verschuiven. Verandert de zoom, dan tekent de browser
+    // ganzen en decor opnieuw op de juiste grootte in plaats van een oud plaatje op te rekken.
+    const layer = Math.abs(cam.z - lastZ) < 0.00005 ? 'transform' : 'auto';
+    if (world.style.willChange !== layer) world.style.willChange = layer;
+    lastZ = cam.z;
+    show(zoomName !== 'all');
     keepInside();
     raf = requestAnimationFrame(frame);
   }
@@ -267,7 +358,7 @@ export function createBoardView(el, mode, layout) {
   return {
     layers, tileAt, el,
     async reshuffle(list) {
-      live = true; swap(false);
+      live = true; show(false);
       const nodes = list.map((n) => [n, el.querySelector(`.gb-tile[data-n="${n}"]`)]);
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       // een witte gloed precies in het vak; onder de gloed wisselt de tekening
@@ -282,8 +373,10 @@ export function createBoardView(el, mode, layout) {
       nodes.forEach(([n, g]) => { g.innerHTML = art.draw(layout.tiles[n]); });
       await wait(1100);
       glows.forEach((g) => g.remove());
+      version += 1;
+      await bake();
       live = false;
-      bake();
+      show(zoomName !== 'all');
     },
     /** Zichtbaar stuk van het bord, in bordcoördinaten. */
     visible() {
@@ -305,6 +398,6 @@ export function createBoardView(el, mode, layout) {
     setZoom(name) { jump = jump || name !== zoomName; zoomName = name; if (followOn) manual = null; },
     get zoomName() { return zoomName; },
     boost(k) { zoomBoost = k; },
-    destroy() { cancelAnimationFrame(raf); el.innerHTML = ''; },
+    destroy() { cancelAnimationFrame(raf); clearTimeout(rebake); resized.disconnect(); version += 1; drop(shots); el.innerHTML = ''; },
   };
 }

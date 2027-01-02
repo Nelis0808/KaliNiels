@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <!-- GitHub Pages toont dit bestand op elk onbekend adres, ook in submappen:
+       daarom eerst de hoofdmap van de site als <base> zetten. -->
+  <script>
+    document.write('<base href="' + (location.hostname.endsWith('.github.io') ? '/' + location.pathname.split('/')[1] + '/' : '/') + '">');
+  </script>
+  <script src="assets/js/boot.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#F5F5F5">
+  <title>Pagina niet gevonden</title>
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/main.css">
+  <style>
+    .nf { text-align: center; padding-block: var(--space-9); }
+    .nf-code { font: 700 clamp(6rem, 28vw, 12rem)/1 var(--font-display); color: var(--color-primary); }
+    .nf-code span { display: inline-block; font-size: 0.8em; }
+    .nf p { margin: var(--space-3) auto var(--space-6); }
+    .nf-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
+  </style>
+</head>
+<body>
+  <div data-include="header"></div>
+  <main id="main">
+    <section class="container nf">
+      <div class="nf-code" aria-hidden="true">4<span>❤️</span>4</div>
+      <h1>Deze pagina is er niet</h1>
+      <p>Het adres klopt niet, of de pagina is verplaatst.</p>
+      <div class="nf-actions">
+        <a class="btn btn-primary" href="index.html">Naar home</a>
+        <a class="btn btn-outline" href="games-hub.html">Naar de spellen</a>
+      </div>
+    </section>
+  </main>
+  <div data-include="chrome-end"></div>
+  <script src="assets/js/main-watchdog.js"></script>
+  <script type="module" src="assets/js/main.js"></script>
+</body>
+</html>

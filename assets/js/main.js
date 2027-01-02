@@ -24,6 +24,8 @@
 // =================================================================
 
 import { initLayout } from './modules/layout.js';
+import { revealWhenReady } from './modules/page-ready.js';
+import { initLoadingToast } from './modules/loading-toast.js';
 import { initTheme, initColorTheme } from './modules/theme.js';
 import { initMobileMenu, initScrolledShadow, initSmoothScroll, initBackToTop, initActiveNavLink } from './modules/navbar.js';
 import { initNavDropdown } from './modules/nav-dropdown.js';
@@ -60,6 +62,8 @@ import { initGamesHub } from './games/games-hub.js';
 import { initTicTacToe } from './tictactoe/tictactoe.js';
 import { initConnect4 } from './connect4/connect4.js';
 import { initWordle } from './wordle/wordle.js';
+import { initNameFields } from './modules/name-fields.js';
+import { initWoordladder } from './woordladder/woordladder.js';
 import { initHangman } from './hangman/hangman.js';
 import { initHangmanCustom } from './hangman/hangman-custom.js';
 import { initBlackjack } from './blackjack/blackjack.js';
@@ -117,12 +121,17 @@ function showFatalErrorBanner(error) {
 // since they all run from this one shared list. Wraps a call so it
 // logs and moves on instead of stopping the chain; awaits the result
 // either way so an async init's rejection is caught too.
-async function safeInit(name, fn) {
-  try {
-    await fn();
-  } catch (error) {
-    console.error(`[main] ${name}() failed — continuing with the rest of the page:`, error);
-  }
+const inits = []; // alle gestarte inits: revealWhenReady() wacht erop
+function safeInit(name, fn) {
+  const run = (async () => {
+    try {
+      await fn();
+    } catch (error) {
+      console.error(`[main] ${name}() failed — continuing with the rest of the page:`, error);
+    }
+  })();
+  inits.push(run);
+  return run;
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -132,7 +141,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   await safeInit('initLayout', initLayout);
 
   // Site-wide chrome (safe no-ops on pages without these elements)
+  safeInit('initLoadingToast', initLoadingToast);
   safeInit('initNoAutofill', initNoAutofill);
+  safeInit('initNameFields', initNameFields);     // naamvelden in de spellen
   safeInit('initTheme', initTheme);
   safeInit('initColorTheme', initColorTheme);
   safeInit('initNavDropdown', initNavDropdown);        /* Must run before initMobileMenu*/
@@ -177,6 +188,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   safeInit('initTicTacToe', initTicTacToe);         // tictactoe.html
   safeInit('initConnect4', initConnect4);           // connect4.html
   safeInit('initWordle', initWordle);               // wordle.html
+  safeInit('initWoordladder', initWoordladder);     // woordladder.html
   safeInit('initHangman', initHangman);             // hangman.html
   safeInit('initHangmanCustom', initHangmanCustom); // games/hangman-custom.html
   safeInit('initBlackjack', initBlackjack);         // games/blackjack.html
@@ -190,6 +202,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   safeInit('initValentine', initValentine);         // valentine.html
   safeInit('initHabbit', initHabbit);               // habbit-tracker.html
   safeInit('initDevPage', initDevPage);              // dev.html (hidden admin/testing tools)
+
+  await revealWhenReady(inits);
 
   console.log(`${document.title} — initialized ✅`);
 });

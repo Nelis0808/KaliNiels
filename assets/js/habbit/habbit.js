@@ -1,6 +1,7 @@
 // Habit tracker (habbit-tracker.html). Data per login in cloudflare/habbit/.
 import { siteConfig } from '../config.js';
 import { getAuth, onAuthChange } from '../modules/auth.js';
+import { createJiggle } from './jiggle.js';
 
 const PRESETS = ['#f5aecd', '#c3e8c6', '#9db4f0', '#f3df8b', '#c5a3e0', '#f4a58a'];
 const REASONS = ['Anders', 'Ziekte', 'Drukte', 'Vakantie'];
@@ -18,7 +19,7 @@ const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 const fromKey = (k) => new Date(`${k}T12:00`);
 const daysIn = (y, m) => new Date(y, m + 1, 0).getDate(); // handles leap years
 
-let app, dlg, data = null, version = 0, saving = false, dirty = false, message = '';
+let app, dlg, jiggle, renderWaiting = false, data = null, version = 0, saving = false, dirty = false, message = '';
 let year = Math.max(MIN_YEAR, new Date().getFullYear()), mode = 'month', selected = key(new Date()), sorting = false;
 const history = {}, future = {};
 
@@ -35,6 +36,7 @@ async function api(method, body) {
 }
 
 async function load() {
+  jiggle.stop();
   data = null; dlg.close();
   for (const k in history) { delete history[k]; delete future[k]; }
   if (!getAuth()) { app.innerHTML = ''; return; }
@@ -242,9 +244,13 @@ const years = () => `<span class="hb-years">${btn('prevY', 'Vorig jaar', '‹', 
 // phone: a re-render (filling in a day, Today, undo...) must never throw you back to the top of the page
 const phone = () => matchMedia('(max-width:899px)').matches;
 function render() {
+  // niet hertekenen terwijl iemand een kleur vasthoudt of versleept (bv. als het opslaan net klaar is)
+  if (jiggle.busy()) { renderWaiting = true; return; }
+  renderWaiting = false;
   const y = scrollY, keep = phone();
   drawApp();
   if (keep && Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' });
+  jiggle.decorate();
 }
 
 function drawApp() {
@@ -273,7 +279,7 @@ function drawApp() {
         <span class="hb-group">${btn('undo', 'Ongedaan maken', UNDO, `class="hb-nav" ${history[h.id]?.length ? '' : 'disabled'}`)}${btn('redo', 'Opnieuw uitvoeren', REDO, `class="hb-nav" ${future[h.id]?.length ? '' : 'disabled'}`)}</span>
         ${btn('today', 'Naar vandaag', '📍 <span class="lbl">Vandaag</span>', 'class="hb-nav"')}</div></div>
       <div class="hb-days">${mode === 'month' ? months(h) : yearGrid(h, true)}</div>
-      <div class="hb-legcol"><div class="hb-legsticky"><div class="hb-legend big">${h.colors.map((c) => `<button class="item" data-a="color" data-id="${c.id}" title="${esc(c.name)}${c.id === defaultId(h) ? ' (standaard)' : ''}"><span class="nm"><span class="t">${esc(c.name)}</span></span><span class="sw" style="background:${c.hex}"></span></button>`).join('')}</div>${btn('color', 'Habit toevoegen', '<span class="flip">🎨</span> Habit toevoegen<span class="pl-plus" aria-hidden="true">+</span>', 'class="hb-nav hb-addpill"')}</div></div>
+      <div class="hb-legcol"><div class="hb-legsticky"><div class="hb-legend big">${h.colors.map((c) => `<button class="item" data-a="color" data-id="${c.id}" title="${esc(c.name)}${c.id === defaultId(h) ? ' (standaard)' : ''}"><span class="wig"><span class="nm"><span class="t">${esc(c.name)}</span></span><span class="sw" style="background:${c.hex}"></span></span></button>`).join('')}</div>${btn('color', 'Habit toevoegen', '<span class="flip">🎨</span> Habit toevoegen<span class="pl-plus" aria-hidden="true">+</span>', 'class="hb-nav hb-addpill"')}</div></div>
     </div></div>`;
   requestAnimationFrame(stick);
 }
@@ -325,7 +331,8 @@ function scrollToday() {
 }
 
 let dlgY = null; // phone: scroll position before a dialog opened, restored when it closes
-const show = (html) => { dlg.innerHTML = html; if (!dlg.open) { dlgY = phone() ? scrollY : null; dlg.showModal(); } };
+let lightDismiss = true; // klik naast het venster sluit het
+const show = (html, { dismiss = true } = {}) => { lightDismiss = dismiss; dlg.innerHTML = html; if (!dlg.open) { dlgY = phone() ? scrollY : null; dlg.showModal(); } };
 // "ok" comes first in the DOM so Enter confirms; CSS puts it on the right
 const actions = (ok = 'Gereed') => `<div class="hb-row rev"><button value="ok" class="btn btn-primary btn-lg">${ok}</button><button value="cancel" class="btn btn-outline btn-lg" formnovalidate>Annuleren</button></div>`;
 
@@ -359,13 +366,13 @@ function colorDialog(h, id, draft) {
   const c = draft?.c || (old ? { ...old } : { id: uid(), name: '', hex: free, snip: false, note: false });
   let at = draft?.at ?? (old ? h.colors.indexOf(old) : h.colors.length);
   const std = draft?.std ?? defaultId(h) === c.id;
-  show(`<form><label>Beschrijving<input name="n" maxlength="60" required value="${esc(c.name)}"></label>
+  show(`<form class="hb-color"><label>Beschrijving<input name="n" maxlength="60" required value="${esc(c.name)}"></label>
     <label>Hex-kleurcode<input name="hexText" maxlength="7" autocomplete="off" spellcheck="false" inputmode="text" value="${c.hex}" aria-label="Hex-kleurcode, bijvoorbeeld #f5aecd"></label>
     <div class="hb-row">${PRESETS.map((p) => `<button type="button" class="preset" data-hex="${p}" style="background:${p}" aria-label="Kleur ${p}" ${used.includes(p) ? 'disabled title="Al in gebruik"' : ''}></button>`).join('')}<label class="preset wheel" title="Eigen kleur"><span class="flip">🎨</span><input type="color" name="hex" value="${c.hex}" aria-label="Eigen kleur"></label></div><p id="err" role="alert" hidden>Deze kleur is al in gebruik bij deze habit.</p>
     <label><input type="checkbox" name="std" ${std ? 'checked' : ''}> Standaardwaarde</label>
     <label><input type="checkbox" name="snip" ${c.snip ? 'checked' : ''}> Snipperdag (vraagt om een reden)</label>
     <label><input type="checkbox" name="note" ${c.note ? 'checked' : ''}> Notitie mogelijk</label>
-    ${old ? `<div class="hb-row">Volgorde: <span id="pos">${at + 1}</span><button type="button" data-move="-1">↑</button><button type="button" data-move="1">↓</button><button type="button" id="del">🗑️ Verwijderen</button></div>` : ''}
+    ${old ? `<div class="hb-row hb-pos">Volgorde: <span id="pos">${at + 1}</span><button type="button" data-move="-1">↑</button><button type="button" data-move="1">↓</button><button type="button" id="del">🗑️ Verwijderen</button></div>` : ''}
     <div class="hb-row"><button type="button" id="no" class="btn btn-outline btn-lg">Annuleren</button><button class="btn btn-primary btn-lg">Gereed</button></div></form>`);
   const f = $('form', dlg);
   const mark = () => {
@@ -460,7 +467,7 @@ function dayDialog(h, start) {
         ${v[c.id] && c.snip ? `<label>Reden<select data-r="${c.id}">${REASONS.map((r) => `<option ${v[c.id].r === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
         ${v[c.id] && c.note ? `<label>Notitie<textarea data-n="${c.id}" maxlength="500">${esc(v[c.id].n || '')}</textarea></label>` : ''}`).join('')}
       <div class="hb-row mid">${btn('', 'Alle habits wissen', 'Alle habits wissen', 'id="clear"')}</div></div>
-      <div class="hb-row"><button type="button" id="no" class="btn btn-outline btn-lg">Annuleren</button><button type="button" id="ok" class="btn btn-primary btn-lg">Gereed</button></div>`);
+      <div class="hb-row"><button type="button" id="no" class="btn btn-outline btn-lg">Annuleren</button><button type="button" id="ok" class="btn btn-primary btn-lg">Gereed</button></div>`, { dismiss: false }); // dagvenster: geen notitie kwijtraken door een misklik
     dlg.oninput = (e) => { const { r, n } = e.target.dataset; if (r) v[r].r = e.target.value; if (n) v[n].n = e.target.value; };
     dlg.onclick = (e) => {
       const b = e.target.closest('button');
@@ -529,6 +536,18 @@ export function initHabbit() {
   app = $('#hbApp');
   if (!app) return;
   dlg = $('#hbDlg');
+  // alleen sluiten als indrukken én loslaten naast het venster waren (niet bij tekst selecteren)
+  let downOutside = false;
+  const outside = (e) => {
+    const r = dlg.getBoundingClientRect();
+    return e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+  };
+  dlg.addEventListener('pointerdown', (e) => { downOutside = outside(e); });
+  dlg.addEventListener('click', (e) => { if (lightDismiss && downOutside && outside(e)) dlg.close(); });
+  jiggle = createJiggle(app, {
+    onReorder: (ids) => { const h = habit(); if (h) change(h, (x) => { x.colors = ids.map((id) => x.colors.find((c) => c.id === id)); }); },
+    onIdle: () => { if (renderWaiting) render(); },
+  });
   dlg.addEventListener('close', () => {
     if (!dlg.open) dlg.onclick = dlg.oninput = null;
     if (dlgY !== null) { const y = dlgY; dlgY = null; scrollTo({ top: y, behavior: 'instant' }); requestAnimationFrame(() => scrollTo({ top: y, behavior: 'instant' })); }
@@ -538,7 +557,7 @@ export function initHabbit() {
   app.addEventListener('click', click);
   app.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('article')) click(e); });
   window.addEventListener('hashchange', () => {
-    dlg.close(); sorting = false; render();
+    jiggle.stop(); dlg.close(); sorting = false; render();
     window.scrollTo(0, 0); scrollToday();
   });
   // staat de pagina open over middernacht, dan wordt gisteren meteen ingevuld

@@ -17,6 +17,7 @@
 <html lang="nl">
 <head>
   <meta charset="UTF-8">
+  <script src="assets/js/boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex, nofollow">
@@ -118,12 +119,12 @@
             <option value="light">Lichtste eerst</option>
             <option value="random">Willekeurig</option>
           </select>
-          <button type="button" id="ctMoreToggle" class="rpt-chip ct-chip ct-more-toggle is-open" aria-expanded="true" aria-controls="ctMore">⚙️ Meer filters <span class="ct-badge" id="ctMoreCount"></span> <span class="ct-caret" aria-hidden="true">▾</span></button>
+          <button type="button" id="ctMoreToggle" class="rpt-chip ct-chip ct-more-toggle" aria-expanded="false" aria-controls="ctMore">⚙️ Meer filters <span class="ct-badge" id="ctMoreCount"></span> <span class="ct-caret" aria-hidden="true">▾</span></button>
           <button type="button" id="ctSurprise" class="rpt-chip ct-chip" title="Open een willekeurige cocktail uit de huidige selectie">🎲 Verras me</button>
         </div>
 
         <!-- 6. UITKLAPBARE EXTRA FILTERS (klapmenu's per groep, standaard allemaal open) -->
-        <div id="ctMore" class="ct-more">
+        <div id="ctMore" class="ct-more hidden">
           <div id="ctGroups" class="ct-groups"></div>
           <div class="ct-more-actions">
             <button type="button" id="ctSavePreset" class="btn btn-outline btn-sm">💾 Bewaar deze filters</button>

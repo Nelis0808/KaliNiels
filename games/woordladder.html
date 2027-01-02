@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!--
+  WOORDLADDER PAGE
+  Logic: assets/js/woordladder/woordladder.js. Cells, keyboard and
+  length pills reuse wordle.css.
+-->
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <script src="../assets/js/boot.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Bouw een ladder van het ene woord naar het andere door steeds 1 letter te vervangen.">
+  <meta name="theme-color" content="#F5F5F5">
+
+  <title>Woordladder</title>
+
+  <link rel="icon" href="../assets/icons/favicon.svg" type="image/svg+xml">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="../assets/css/main.css">
+  <link rel="stylesheet" href="../assets/css/games/games.css">
+  <link rel="stylesheet" href="../assets/css/wordle/wordle.css">
+  <link rel="stylesheet" href="../assets/css/woordladder/woordladder.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Ga naar inhoud</a>
+
+  <noscript>
+    <p style="text-align:center; padding:1rem; background:#FFD700;">
+      Deze pagina heeft JavaScript nodig om te kunnen spelen.
+    </p>
+  </noscript>
+
+  <div data-include="header"></div>
+
+  <main id="main">
+    <section id="hero" class="hero">
+      <div class="container">
+        <h1>🪜 Woordladder</h1>
+        <p>Maak van het beginwoord het eindwoord. Vervang steeds 1 letter, en elke stap is een bestaand woord.</p>
+      </div>
+    </section>
+
+    <section class="container" id="woordladderApp">
+      <a href="../games-hub.html" class="btn btn-outline ttt-back">&larr; Terug naar Games</a>
+
+      <div class="word-bar" role="toolbar" aria-label="Spelinstellingen">
+        <div class="word-bar-group">
+          <span class="wordle-settings-label">Taal:</span>
+          <div id="wlLangPicker" class="wordle-length-picker" role="group" aria-label="Kies de taal van het woord"></div>
+        </div>
+        <div class="word-bar-group">
+          <span class="wordle-settings-label">Letters:</span>
+          <div id="wlLengthPicker" class="wordle-length-picker" role="group" aria-label="Kies het aantal letters"></div>
+        </div>
+      </div>
+
+      <p class="wl-goal-label">Ga naar:</p>
+      <div id="wlGoal" aria-label="Eindwoord"></div>
+
+      <p id="wlStatus" class="ttt-status" aria-live="polite">Woordenlijst laden…</p>
+
+      <div id="wlLadder" aria-label="Jouw ladder"></div>
+
+      <div id="wlKeyboard" class="wordle-keyboard" aria-label="Toetsenbord"></div>
+
+      <div class="ttt-actions">
+        <button id="wlUndo" class="btn btn-outline" type="button" disabled>Stap terug</button>
+        <button id="wlRestart" class="btn btn-outline" type="button" disabled>Opnieuw</button>
+        <button id="wlNew" class="btn btn-primary" type="button">Nieuwe ladder</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- <div data-include="chrome-end"></div> Commented out so it does not hinder buttons -->
+
+  <script src="../assets/js/main-watchdog.js"></script>
+  <script type="module" src="../assets/js/main.js"></script>
+</body>
+</html>

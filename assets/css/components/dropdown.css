@@ -25,7 +25,6 @@
   gap: var(--space-1);
   padding-block: var(--space-1);
   font: inherit;
-  font-weight: 600;
   color: inherit;
   transition: color var(--transition-fast);
 }
@@ -37,13 +36,16 @@
 
 /*  Root-level styles for the nav dropdown chevron, including transition for rotation. */
 .nav-dropdown-trigger .chevron {
-  font-size: 0.7em;
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 1.1em;
+  line-height: 1;
   transition: transform var(--transition-fast);
 }
 
-/* Rotate the chevron when the nav dropdown is open */
+/* Pijl: dicht wijst naar rechts, open draait hij naar beneden */
 .nav-dropdown.open .nav-dropdown-trigger .chevron {
-  transform: rotate(180deg);
+  transform: rotate(90deg);
 }
 
 /*  Root-level styles for the nav dropdown menu, including positioning and display.
@@ -63,14 +65,19 @@
      navbar's border-bottom. */
   top: calc(100% + 1px);
   left: 50%;
-  transform: translateX(-50%);
   width: max-content;
   max-width: min(560px, 90vw);
   background: var(--color-surface);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   padding: var(--space-2);
-  display: none;
+  display: grid;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(-50%) scale(0.94);
+  /* --origin-x: midden van de knop "Meer" (nav-dropdown.js) */
+  transform-origin: var(--origin-x, 50%) top;
+  transition: opacity 0.12s ease, transform 0.12s ease, visibility 0s linear 0.12s;
   grid-template-columns: repeat(3, minmax(150px, 1fr));
   gap: var(--space-1);
   z-index: var(--z-navbar);
@@ -78,7 +85,10 @@
 
 /* Show the nav dropdown menu when the nav dropdown is open */
 .nav-dropdown.open .nav-dropdown-menu {
-  display: grid;
+  visibility: visible;
+  opacity: 1;
+  transform: translateX(-50%);
+  transition: opacity 0.18s ease-out, transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
 }
 
 /*  Styles for nav dropdown menu items, including flexbox layout, padding,
@@ -174,11 +184,8 @@
   opacity: 1;
 }
 
-/* Pijl wijst naar de kant waar het submenu opent */
-.nav-submenu-item[data-placement='left'] .nav-submenu-chevron { transform: rotate(180deg); }
-.nav-submenu-item[data-placement='below'] .nav-submenu-chevron,
-.nav-submenu-item[data-placement='above'] .nav-submenu-chevron { transform: rotate(90deg); }
-.nav-submenu-item[data-placement='above'] .nav-submenu-chevron { transform: rotate(-90deg); }
+/* Zelfde gedrag als bij Meer: dicht = naar rechts, open = naar beneden */
+.nav-submenu-item.is-open > .nav-submenu-trigger .nav-submenu-chevron { transform: rotate(90deg); }
 
 /* Het paneel zelf: zelfde look als het Meer-menu (kleur, hoek, schaduw),
    dicht = onzichtbaar maar wel meetbaar (geen display:none). */
@@ -276,6 +283,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .nav-dropdown-trigger .chevron,
   .nav-submenu,
   .nav-submenu-chevron {
     transition: none;
@@ -287,7 +295,11 @@
 @media (max-width: 1100px) {
   .nav-dropdown-menu {
     position: static;
+    display: none;
+    visibility: visible;
+    opacity: 1;
     transform: none;
+    transition: none;
     width: auto;
     max-width: none;
     box-shadow: none;
@@ -298,6 +310,13 @@
        (already a full-width vertical accordion) one column per row
        is the more natural, easier-to-tap layout. */
     grid-template-columns: 1fr;
+  }
+
+  .nav-dropdown.open .nav-dropdown-menu {
+    display: grid;
+    transform: none;
+    transition: none;
+    animation: nav-submenu-in 0.18s ease both;
   }
 
   .nav-dropdown-trigger {
@@ -314,9 +333,6 @@
     border-top: 1px solid var(--color-border);
     border-radius: 0;
   }
-
-  .nav-submenu-item[data-placement] .nav-submenu-chevron { transform: rotate(90deg); }
-  .nav-submenu-item.is-open > .nav-submenu-trigger .nav-submenu-chevron { transform: rotate(-90deg); }
 
   .nav-submenu {
     position: static;
@@ -358,4 +374,37 @@
 @keyframes nav-submenu-in {
   from { opacity: 0; transform: translateY(-4px); }
   to   { opacity: 1; transform: none; }
+}
+
+/* Onderstreping in "Meer" en de submenu's: zelfde werking als .nav-links a,
+   maar alleen zo breed als de tekst. */
+.nav-dropdown-menu a::after { display: none; }
+
+.nav-menu-label {
+  display: inline-block;
+  position: relative;
+}
+
+.nav-menu-label::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  width: 0;
+  height: 2px;
+  background: var(--color-primary);
+  transform: translateX(-50%);
+  transition: width var(--transition-fast);
+}
+
+.nav-dropdown-menu a:hover .nav-menu-label::after,
+.nav-dropdown-menu a:focus-visible .nav-menu-label::after,
+.nav-submenu-trigger:hover .nav-menu-label::after,
+.nav-submenu-trigger:focus-visible .nav-menu-label::after,
+.nav-submenu-item.is-open > .nav-submenu-trigger .nav-menu-label::after {
+  width: 100%;
+}
+
+@media (max-width: 1100px) {
+  .nav-menu-label::after { display: none; }
 }

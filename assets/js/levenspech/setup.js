@@ -74,7 +74,7 @@ export function createSetup({ root, statics, getContent, hasSave, onStart, onRes
         <section class="lp-pcard" style="--pc:${p.color}" aria-label="Speler ${i + 1}">
           <header class="lp-pcard-head">
             <span class="lp-pcard-num">${i + 1}</span>
-            <input type="text" class="lp-name" data-i="${i}" value="${escapeHtml(p.name)}" maxlength="20" aria-label="Naam van speler ${i + 1}" placeholder="Naam">
+            <input type="text" class="lp-name" data-i="${i}" data-default="${escapeHtml(defaultPlayer(i).name)}" value="${escapeHtml(p.name)}" maxlength="20" aria-label="Naam van speler ${i + 1}" placeholder="Naam">
             ${players.length > D.minPlayers ? `<button type="button" class="lp-iconbtn" data-act="remove" data-i="${i}" aria-label="Speler ${i + 1} verwijderen" title="Verwijderen">✕</button>` : ''}
           </header>
           <div class="lp-pcard-preview">

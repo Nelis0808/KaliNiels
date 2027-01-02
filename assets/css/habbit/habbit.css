@@ -211,3 +211,36 @@ body.hb-grabbing,body.hb-grabbing *{cursor:grabbing!important;user-select:none;-
 /* naam van 3 regels: onderkant gelijk met het kleurvak, groeit omhoog */
 #hbApp .hb-cols .hb-legend.big>.item .nm.tall{align-items:flex-end;padding-bottom:0}
 #hbApp .hb-cols .hb-legend.big>.item .nm.tall .t{padding-bottom:0;margin-bottom:.2em}
+
+/* ---- vasthouden en verslepen (wiebelstand) ---- */
+.big .wig{display:flex;flex-direction:column;align-items:center;gap:inherit;width:100%}
+.hb .hb-legend.big>.item,.hb-ghost{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+@keyframes hb-jiggle{from{rotate:-2.2deg}to{rotate:2.2deg}}
+.hb-legend.is-jiggling .wig,.hb-ghost:not(.is-settling) .wig{animation:hb-jiggle .18s ease-in-out infinite alternate}
+.hb .hb-legend.big.is-jiggling>.item{cursor:grab;touch-action:none}
+.hb .hb-legend.big>.item.is-lifted{visibility:hidden}
+/* ruimte zodat wiebelende vakken niet worden afgesneden, zonder dat er iets verschuift */
+.hb-legsticky.is-jiggling{padding-inline:6px;margin-inline:-6px}
+.hb-ghost{z-index:1000;pointer-events:none;border:0;transition:scale .18s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 8px 12px rgba(0,0,0,.25))}
+.hb-ghost.is-settling{transition:scale .22s cubic-bezier(.2,.8,.2,1),translate .22s cubic-bezier(.2,.8,.2,1)}
+
+/* ---- eigen afvinkvakje ---- */
+.hb-dlg label:has(>input[type=checkbox]){display:flex;align-items:center;gap:.65rem;line-height:1.25;padding:0;cursor:pointer}
+.hb-dlg input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;display:grid;place-content:center;box-sizing:border-box;width:1.4rem;height:1.4rem;min-width:0;min-height:0;padding:0;margin:0;top:0;border:2px solid var(--color-text-muted);border-radius:7px;background:var(--color-surface);cursor:pointer;transition:background-color .15s,border-color .15s}
+.hb-dlg input[type=checkbox]::after{content:'';width:.38rem;height:.72rem;border:solid #fff;border-width:0 2.5px 2.5px 0;border-radius:1px;transform:translateY(-1px) rotate(45deg) scale(0);transition:transform .15s cubic-bezier(.3,1.5,.6,1)}
+.hb-dlg input[type=checkbox]:checked{background:var(--color-primary);border-color:var(--color-primary)}
+.hb-dlg input[type=checkbox]:checked::after{transform:translateY(-1px) rotate(45deg) scale(1)}
+.hb-dlg input[type=checkbox]:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+@media(hover:hover){.hb-dlg input[type=checkbox]:hover{border-color:var(--color-primary)}}
+
+/* ---- compacter kleurvenster ---- */
+.hb-dlg form.hb-color{display:block}
+.hb-color>label{display:block;margin-block:0 .4rem}
+.hb-color>.hb-row{margin-top:.65rem}
+.hb-color>#err{margin:.4rem 0 0}
+.hb-color>label:has(>input[type=checkbox]){margin-block:0;min-height:2.1rem}
+.hb-color>label:has(>input[name=std]){margin-top:.6rem}
+.hb-color>.hb-pos{margin-top:.15rem;flex-wrap:nowrap;justify-content:flex-start;gap:.25rem}
+.hb-color>.hb-pos #del{margin-left:auto;white-space:nowrap}
+.hb-color>.hb-pos #pos{min-width:1.5ch;text-align:center}
+.hb-color>.hb-row:last-child{margin-top:.9rem}

@@ -220,6 +220,10 @@ export function initEigenRecepten() {
   const servingsDefaultEl = qs('#rpeServingsDefault', root);
   const statusEl = qs('#rpeStatus', root);
   const resultsEl = qs('#rpeResults', root);
+  const loadMoreBtn = qs('#rpeLoadMore', root);
+  const PAGE_SIZE = 24;
+  let visibleCount = PAGE_SIZE;
+  let viewKey = ''; // andere selectie/zoekterm/sortering -> weer vanaf het begin
   const resultPanel = resultsEl.parentElement;
   const searchBtn = qs('#rpeSearchBtn', root);
   const subcatsEl = qs('#rpeSubcats', root);
@@ -505,6 +509,9 @@ export function initEigenRecepten() {
     courseFilterEl.value = view.course;
     resultPanel.classList.remove('rpe-empty');
     suggestion.hide();
+    loadMoreBtn.classList.add('hidden');
+    const key = JSON.stringify(view);
+    if (key !== viewKey) { viewKey = key; visibleCount = PAGE_SIZE; }
 
     if (view.tab === 'search' && !view.query) {
       resultsEl.innerHTML = '';
@@ -529,8 +536,12 @@ export function initEigenRecepten() {
       return;
     }
 
-    resultsEl.innerHTML = list.map(renderCard).join('');
-    let text = `${list.length} recept${list.length === 1 ? '' : 'en'} geladen.`;
+    const shown = list.slice(0, visibleCount);
+    resultsEl.innerHTML = shown.map(renderCard).join('');
+    loadMoreBtn.classList.toggle('hidden', shown.length >= list.length);
+    let text = shown.length < list.length
+      ? `${shown.length} van ${list.length} recepten geladen.`
+      : `${list.length} recept${list.length === 1 ? '' : 'en'} geladen.`;
     if (view.sort === 'kcal' || view.sort === 'time') {
       const missing = list.filter((r) => (view.sort === 'kcal' ? r.kcal : r.minutes) === null).length;
       if (missing) text += ` ${missing} zonder ${view.sort === 'kcal' ? 'kcal-gegevens' : 'tijd'} staan onderaan.`;
@@ -1005,6 +1016,11 @@ export function initEigenRecepten() {
     defaultServings = Number.isFinite(typed) ? clampServings(typed) : DEFAULT_SERVINGS;
     servingsDefaultEl.value = defaultServings;
     saveDefaultServings(defaultServings);
+  });
+
+  loadMoreBtn.addEventListener('click', () => {
+    visibleCount += PAGE_SIZE;
+    render();
   });
 
   resultsEl.addEventListener('click', (event) => {

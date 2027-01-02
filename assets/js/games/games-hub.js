@@ -56,6 +56,13 @@ const games = [
     status: 'available',
   },
   {
+    title: 'Woordladder',
+    description: 'Van woord naar woord, 1 letter per stap.',
+    href: 'games/woordladder.html',
+    emoji: '🪜',
+    status: 'available',
+  },
+  {
     title: 'Galgje',
     description: 'Raad het woord voordat...',
     href: 'games/hangman.html',

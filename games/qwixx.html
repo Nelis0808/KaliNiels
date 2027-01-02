@@ -15,6 +15,7 @@
 <html lang="nl">
 <head>
   <meta charset="UTF-8">
+  <script src="../assets/js/boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex, nofollow">
@@ -88,6 +89,12 @@
 
       <!-- == SPELBORD == -->
       <div id="qxGame" class="qx-game hidden">
+        <!-- Instellingenbalk (zoals bij Ganzenbord) -->
+        <div id="qxTools" class="qx-tools" role="toolbar" aria-label="Spelinstellingen">
+          <button type="button" class="qx-chip" data-tool="sound" aria-pressed="true">🔊 Geluid dobbelstenen</button>
+          <button type="button" class="qx-chip" data-tool="fullscreen" aria-pressed="false">⛶ Volledig scherm</button>
+        </div>
+
         <!-- Startworp: wie begint? (gevuld door qwixx.js) -->
         <div id="qxRolloff" class="qx-rolloff hidden"></div>
 

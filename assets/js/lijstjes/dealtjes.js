@@ -128,6 +128,7 @@ export function initDealtjes() {
   const todayBtn = qs('#dlTodayToggle', root);
   const viewCategoriesBtn = qs('#dlViewCategories', root);
   const viewAllBtn = qs('#dlViewAll', root);
+  const searchEl = qs('#dlSearch', root);
   const addCategoryBtn = qs('#dlAddCategory', root);
   const overlay = document.getElementById('dlModalOverlay');
   const modalTitle = document.getElementById('dlModalTitle');
@@ -145,6 +146,7 @@ export function initDealtjes() {
   let viewMode = 'categories'; // 'categories' = één blok per categorie | 'all' = alles samen in één blok
   const editing = new Set(); // categoryId (of ALL_KEY): ✏️ Wijzigen staat daar aan
   const ALL_KEY = '__all';
+  let query = '';
 
   if (!remote) qs('#dlLocalNotice', root)?.classList.remove('hidden');
 
@@ -250,12 +252,23 @@ export function initDealtjes() {
     return picked.includes(filter); // "Alle" = alle 7 dagen aangevinkt
   }
 
+  // Zoeken (zoals bij Producten): elk woord moet ergens in het item of de categorienaam staan.
+  function matches(cat, item) {
+    if (!query) return true;
+    const values = cat.fields
+      .filter((f) => f.type !== 'image' && f.type !== 'days')
+      .map((f) => item.values[f.id] || '');
+    const hay = [cat.name, ...values].join(' ').toLowerCase();
+    return query.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+  }
+
   // Alle items van alle categorieën die bij de gekozen dag horen (voor de gecombineerde weergave).
   function combinedItems() {
     const filter = effectiveDay();
     const out = [];
     data.categories.forEach((cat) => {
       cat.items.forEach((item) => {
+        if (!matches(cat, item)) return;
         if (filter === 'all' || (daysField(cat) && matchesFilter(cat, item, filter))) out.push({ cat, item });
       });
     });
@@ -361,7 +374,7 @@ export function initDealtjes() {
     const hasDays = Boolean(daysField(cat));
     const filter = effectiveDay();
     // Zelfde regel als in "Alles samen": bij een gekozen dag alleen items met die dag.
-    const shown = cat.items.filter((it) => filter === 'all' || (hasDays && matchesFilter(cat, it, filter)));
+    const shown = cat.items.filter((it) => matches(cat, it) && (filter === 'all' || (hasDays && matchesFilter(cat, it, filter))));
 
     const chips = hasDays ? dayChips(filter) : '';
     const editable = editing.has(cat.id);
@@ -369,7 +382,7 @@ export function initDealtjes() {
 
     let content;
     if (cat.items.length === 0) content = '<p class="dl-no-items">Nog geen dealtjes in deze categorie.</p>';
-    else if (shown.length === 0) content = '<p class="dl-no-items">Geen dealtjes op deze dag.</p>';
+    else if (shown.length === 0) content = `<p class="dl-no-items">${query ? 'Geen dealtjes gevonden.' : 'Geen dealtjes op deze dag.'}</p>`;
     else content = `<div class="dl-grid">${shown.map((it) => renderCard(cat, it, { editable })).join('')}</div>`;
 
     const name = escapeHtml(cat.name);
@@ -399,7 +412,7 @@ export function initDealtjes() {
       : `${DAYS_LONG[filter]}${filter === todayIndex() ? ' (vandaag)' : ''}`;
     const content = items.length
       ? `<div class="dl-grid">${items.map(({ cat, item }) => renderCard(cat, item, { editable, showCategory: true })).join('')}</div>`
-      : '<p class="dl-no-items">Geen dealtjes op deze dag.</p>';
+      : `<p class="dl-no-items">${query ? 'Geen dealtjes gevonden.' : 'Geen dealtjes op deze dag.'}</p>`;
     return `
       <section class="dl-category${items.length === 0 ? ' dl-category-empty' : ''}" data-combined="1" aria-label="${escapeHtml(title)}">
         <div class="dl-category-head">
@@ -413,9 +426,17 @@ export function initDealtjes() {
 
   function render() {
     emptyEl.classList.toggle('hidden', data.categories.length > 0);
-    listEl.innerHTML = data.categories.length === 0
-      ? ''
-      : (viewMode === 'all' ? renderCombined() : data.categories.map(renderCategory).join(''));
+    if (data.categories.length === 0) {
+      listEl.innerHTML = '';
+    } else if (viewMode === 'all') {
+      listEl.innerHTML = renderCombined();
+    } else {
+      // Tijdens het zoeken alleen categorieën waarin iets gevonden is
+      const cats = query ? data.categories.filter((c) => c.items.some((it) => matches(c, it))) : data.categories;
+      listEl.innerHTML = cats.length
+        ? cats.map((c) => renderCategory(c, data.categories.indexOf(c))).join('')
+        : '<div class="empty-state">Geen dealtjes gevonden.</div>';
+    }
     todayBtn.setAttribute('aria-pressed', String(todayOnly));
     viewCategoriesBtn.setAttribute('aria-pressed', String(viewMode === 'categories'));
     viewAllBtn.setAttribute('aria-pressed', String(viewMode === 'all'));
@@ -779,6 +800,8 @@ export function initDealtjes() {
   // ---- Wiring --------------------------------------------------------
 
   addCategoryBtn.addEventListener('click', () => openCategoryModal(null));
+
+  searchEl.addEventListener('input', () => { query = searchEl.value.trim(); render(); });
 
   todayBtn.addEventListener('click', () => {
     todayOnly = !todayOnly;

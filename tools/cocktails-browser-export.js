@@ -323,8 +323,11 @@
   // ---- Bereiding, ingrediënten ---------------------------------------------
   function parseSteps(section) {
     const steps = [];
-    for (const t of linesOf(section)) {
+    const lines = linesOf(section);
+    const listed = lines.filter((t) => t.li); // staat er een echte stappenlijst, dan is al het andere geen stap
+    for (const t of listed.length ? listed : lines) {
       let text = t.text;
+      if (/^(?:last\s+)?(?:updated|published)\b|instagram|@24cocktails/i.test(text)) continue;
       if (/^\d{1,2}[.)]?$/.test(text)) continue; // los stapnummer: de tekst staat op de volgende regel
       text = text.replace(/^\d{1,2}[.)]?\s+/, '');
       text = stripEnd(text) ? cleanText(text) : '';

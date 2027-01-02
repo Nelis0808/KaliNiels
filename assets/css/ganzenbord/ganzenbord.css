@@ -3,10 +3,9 @@
    Panelen gebruiken de site-tokens (donkere modus werkt mee);
    het bord zelf houdt altijd zijn eigen cartoonkleuren.
    ============================================================= */
-.gb-container { --ink: #2b2140; --fun: 'Baloo 2', var(--font-body); max-width: min(98%, 1520px); padding-bottom: var(--space-8); }
+.gb-container { --ink: #2b2140; --fun: var(--font-body); max-width: min(98%, 1520px); padding-bottom: var(--space-8); }
 .gb-container [hidden] { display: none !important; }
-.gb-container h2, .gb-container h3 { font-family: var(--fun); }
-.gb-hero h1 { font-family: 'Baloo 2', var(--font-display); }
+.gb-container h2, .gb-container h3 { font-family: var(--font-display); }
 
 /* ---- knoppen ---- */
 .gb-chip { border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); border-radius: var(--radius-full); padding: 4px 12px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
@@ -46,7 +45,7 @@
 .gb-card { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 10px; border-radius: var(--radius); background: color-mix(in srgb, var(--pc) 24%, var(--color-surface)); border: 3px solid var(--pc); transition: transform var(--transition); }
 .gb-card h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
 .gb-card p { margin: 0; font-size: .85rem; }
-.gb-card p b { font-family: 'Baloo 2', var(--font-body); font-size: 1.4rem; }
+.gb-card p b { font-family: var(--font-body); font-size: 1.4rem; }
 .gb-card .gb-goose { flex: none; }
 .gb-wait { position: absolute; top: -5px; right: -5px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; font-weight: 800; color: #2b2140; border: 2px solid #fff; }
 .gb-wait.is-two { background: #e0433a; color: #fff; }
@@ -63,7 +62,7 @@
 .gb-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; user-select: none; }
 .gb-world > svg, .gb-layer { position: absolute; left: 0; top: 0; overflow: visible; }
 .gb-tile polygon { stroke: var(--ink); stroke-width: 4; stroke-linejoin: round; }
-.gb-num, .gb-start, .gb-big69, .gb-resort-name, .gb-floatname { font-family: 'Baloo 2', system-ui, sans-serif; font-weight: 800; fill: var(--ink, #2b2140); text-anchor: middle; }
+.gb-num, .gb-start, .gb-big69, .gb-resort-name, .gb-floatname { font-family: var(--font-body); font-weight: 800; fill: var(--ink, #2b2140); text-anchor: middle; }
 .gb-num { font-size: 22px; }
 .gb-num-lg { font-size: 32px; }
 .gb-start { font-size: 36px; }
@@ -278,7 +277,7 @@ body.gb-fullscreen .gb-main { flex: 1; height: auto; min-height: 0; }
 .gb-modal-dialog div { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-4); }
 
 /* resort */
-.gb-hotel, .gb-finish { font-family: 'Baloo 2', system-ui, sans-serif; font-weight: 800; text-anchor: middle; }
+.gb-hotel, .gb-finish { font-family: var(--font-body); font-weight: 800; text-anchor: middle; }
 .gb-hotel { font-size: 20px; fill: #fff6dc; }
 .gb-finish { font-size: 48px; fill: #2b2140; }
 
@@ -292,7 +291,7 @@ body.gb-fullscreen .gb-main { flex: 1; height: auto; min-height: 0; }
 /* ganzen: armen, bordjes, wachthoudingen */
 .gb-holds { overflow: visible; }
 .gb-arm { transform-origin: 44px 70px; animation: gb-swing .45s ease-in-out infinite alternate; }
-.gb-signtext { font: 800 17px 'Baloo 2', system-ui, sans-serif; fill: #2b2140; text-anchor: middle; }
+.gb-signtext { font: 800 17px var(--font-body); fill: #2b2140; text-anchor: middle; }
 .is-signing .gb-wing, .gb-holds .gb-wing, .gb-floater .gb-seated:has(.gb-arm) .gb-wing { display: none; }
 .gb-token.is-signing { z-index: 2100 !important; }
 .gb-token.is-waiting .gb-legs { display: none; }
@@ -310,8 +309,7 @@ body.gb-fullscreen .gb-main { flex: 1; height: auto; min-height: 0; }
 .gb-world > svg.gb-art { left: -400px; top: -300px; overflow: hidden; }
 .gb-token.is-turn .gb-torso { animation: gb-breathe 2.4s ease-in-out infinite; }
 .gb-dense .gb-token .gb-body { scale: .72; transform-origin: 50% 100%; }
-.gb-mill { position: absolute; margin: -65px 0 0 -65px; overflow: visible; max-width: none; will-change: transform; animation: gb-spin 9s linear infinite; }
-.gb-fly { will-change: transform; }
+.gb-mill { position: absolute; margin: -65px 0 0 -65px; overflow: visible; max-width: none; animation: gb-spin 9s linear infinite; }
 .gb-wait { box-sizing: border-box; padding: 0; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
 
 /* instellingen */
@@ -350,11 +348,12 @@ body.gb-fullscreen .gb-main { flex: 1; height: auto; min-height: 0; }
 .gb-results .btn-outline:hover, .gb-results .btn-outline:focus-visible { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
 
 /* soepel: de bordtekening is een eigen, stilstaande laag */
-.gb-art { will-change: transform; }
 .gb-art * { animation: none !important; }
 
 .gb-stop { position: absolute; top: 10px; right: 10px; z-index: 5; }
 .gb-stop[hidden] { display: none; }
+.gb-options { width: 100%; box-sizing: border-box; margin-top: var(--space-4); padding: var(--space-4); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-3) var(--space-6); background: var(--color-surface); border: 3px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+.gb-options .gb-toggles { margin: 0; }
 .gb-toggles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: var(--space-3); }
 .gb-toggle { background: #fff; color: #1d4ed8; border: 2px solid var(--color-primary); border-radius: var(--radius-full); padding: 6px 16px; font: inherit; font-weight: 700; cursor: pointer; }
 .gb-toggle[aria-pressed='true'] { background: var(--color-primary); color: #fff; }
@@ -371,7 +370,7 @@ body.gb-fullscreen .gb-main { flex: 1; height: auto; min-height: 0; }
 .gb-token { transition: opacity .7s, scale .7s; }
 .gb-token.is-inside { opacity: 0; scale: .2; }
 .gb-bag { position: absolute; left: 10px; bottom: 10px; right: 190px; z-index: 4; display: flex; flex-wrap: wrap-reverse; gap: 8px; pointer-events: none; }
-.gb-bag button { pointer-events: auto; width: 118px; min-height: 62px; display: grid; justify-items: center; align-content: center; background: #fff6dc; color: #2b2140; border: 3px solid #2b2140; border-radius: 16px; box-shadow: 0 4px 0 #2b2140; font: 700 .75rem 'Baloo 2', system-ui, sans-serif; cursor: pointer; }
+.gb-bag button { pointer-events: auto; width: 118px; min-height: 62px; display: grid; justify-items: center; align-content: center; background: #fff6dc; color: #2b2140; border: 3px solid #2b2140; border-radius: 16px; box-shadow: 0 4px 0 #2b2140; font: 700 .75rem var(--font-body); cursor: pointer; }
 .gb-choices { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .gb-log { position: absolute; z-index: 3500; width: 90px; height: 48px; margin: -24px 0 0 -45px; border: 4px solid #2b2140; border-radius: 22px; background: radial-gradient(circle at 84% 50%, #e8c08a 0 8px, #8a5230 9px 11px, #e8c08a 12px 16px, transparent 17px), repeating-linear-gradient(#a9713c 0 9px, #8a5230 9px 12px); }
 .gb-shop { position: fixed; inset: 0; z-index: 9000; display: grid; grid-template-columns: minmax(150px, 240px) 1fr; gap: 12px; padding: 12px; background: #6b4a3a; color: #2b2140; animation: gb-enter .5s ease; }
@@ -379,7 +378,7 @@ body.gb-fullscreen .gb-main { flex: 1; height: auto; min-height: 0; }
 @keyframes gb-enter { from { opacity: 0; scale: .2; } }
 .gb-shop .gb-score { overflow: auto; }
 .gb-shop-room { position: relative; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; border: 4px solid #2b2140; border-radius: 20px; background: repeating-linear-gradient(90deg, #f4d9a6 0 58px, #e8c58a 58px 62px); padding: 12px; }
-.gb-wallet { position: absolute; top: 12px; right: 12px; background: #fff6dc; border: 3px solid #2b2140; border-radius: 99px; padding: 4px 16px; font: 800 1.3rem 'Baloo 2', system-ui; }
+.gb-wallet { position: absolute; top: 12px; right: 12px; background: #fff6dc; border: 3px solid #2b2140; border-radius: 99px; padding: 4px 16px; font: 800 1.3rem var(--font-body); }
 .gb-counter { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; padding: 14px; background: #a9713c; border: 4px solid #2b2140; border-radius: 14px; box-shadow: inset 0 10px 0 #d9a466; }
 .gb-counter button { width: 150px; display: grid; justify-items: center; gap: 2px; padding: 8px; background: #fff6dc; color: #2b2140; border: 3px solid #2b2140; border-radius: 14px; font: inherit; cursor: pointer; }
 .gb-counter button:disabled { opacity: .5; cursor: default; }
@@ -437,4 +436,9 @@ body.gb-fullscreen .gb-main { flex: 1; height: auto; min-height: 0; }
 .gb-podium .gb-step .gb-onstage { margin-bottom: 0; align-items: flex-end; }
 .gb-podium .gb-onstage svg { flex: none; }
 .gb-art .gb-glow, .gb-glow { animation: gb-glow 2s ease-in-out both !important; animation-play-state: running !important; }
-.gb-shot { position: absolute; max-width: none; pointer-events: none; will-change: transform; }
+.gb-shot { position: absolute; pointer-events: none; }
+.gb-shot canvas { position: absolute; max-width: none; will-change: transform; }
+
+/* kopje voor elke groep knoppen */
+.gb-optgroup { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.gb-optlabel { font-weight: 700; color: var(--color-text-muted); }

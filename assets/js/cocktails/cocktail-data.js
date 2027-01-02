@@ -196,6 +196,22 @@ export function scaleStepText(text, factor = 1) {
   return out;
 }
 
+// ---- Alleen echte bereidingsstappen tonen ------------------------------
+// Bij het ophalen kwamen soms regels onder het stappenplan mee: de slogan/omschrijving van de
+// cocktail, "Updated November 4, 2026", een Instagram-link. Een stap is een opdracht.
+const STEP_VERBS = 'add|pour|shake|stir|strain|garnish|fill|combine|mix|muddle|squeeze|drop|place|put|top|float|layer|build|serve|blend|rim|chill|pre-?chill|frost|light|ignite|flame|set|express|twist|zest|grate|sprinkle|dust|spray|rinse|coat|swirl|churn|roll|throw|pull|press|crush|smash|slice|cut|peel|wipe|rub|dip|moisten|salt|sugar|heat|warm|boil|simmer|cool|freeze|refrigerate|leave|let|allow|rest|infuse|steep|prepare|select|choose|take|use|using|measure|dissolve|whisk|whip|beat|open|close|seal|insert|spoon|ladle|drizzle|splash|dash|decorate|finish|transfer|remove|discard|repeat|enjoy|drink|sip|shoot|down';
+const STEP_RE = new RegExp(`(?:^|[.;:!,(]\\s*|\\b(?:and|then)\\s+)(?:(?:fine|dry|double|hard|wet|gently|carefully|lightly|slowly|briefly|vigorously|quickly|then|finally|now|simply|just)[\\s-]+)*(?:${STEP_VERBS})\\b`, 'i');
+const NOT_A_STEP_RE = /^(?:last\s+)?(?:updated|published)\b|instagram|@24cocktails|follow us/i;
+const bare = (v) => String(v ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+export function cleanSteps(detail) {
+  const echo = new Set([bare(detail.description), bare(detail.story)]);
+  return (detail.steps || []).filter((step, i) => {
+    const text = String(step).trim().replace(/^step\s*\d+\s*[:.)-]?\s*/i, '');
+    return text && !NOT_A_STEP_RE.test(text) && !(i > 0 && echo.has(bare(step))) && STEP_RE.test(text);
+  });
+}
+
 // ---- 4. Filteren ------------------------------------------------------
 
 /** De groepen uit het "Meer filters"-paneel. `values(entry)` geeft de waarden van die cocktail in deze groep. */
@@ -218,7 +234,7 @@ export const GROUP_IDS = Object.keys(FILTER_GROUPS);
 export function defaultFilters() {
   const groups = {};
   GROUP_IDS.forEach((id) => { groups[id] = new Set(); });
-  return { base: 'all', q: '', fav: false, maxTime: 0, rating: 'all', sort: 'name', groups };
+  return { base: 'all', q: '', fav: false, maxTime: 0, rating: 'all', sort: 'popular', groups };
 }
 
 export function cloneFilters(filters) {
@@ -242,11 +258,25 @@ export function hasAnyFilter(filters) {
   return activeFilterCount(filters) > 0 || Boolean(filters.q.trim());
 }
 
+// De lijst "Popular cocktails" van de homepage van 24cocktails.com, in dezelfde volgorde.
+// Daarna volgt de rest op alfabet, net als daar.
+export const POPULAR_IDS = [
+  'negroni', 'margarita', 'old_fashioned', 'daiquiri', 'mojito', 'manhattan',
+  'whiskey_sour', 'espresso_martini', 'aperol_spritz_aperitivo_spritz', 'cosmopolitan', 'mai_tai', 'pina_colada',
+  'moscow_mule', 'gin_tonic', 'martini', 'dry_martini', 'bloody_mary', 'long_island_iced_tea',
+  'caipirinha', 'sidecar', 'french_75', 'paloma', 'dark_n_stormy', 'tom_collins',
+  'sazerac', 'boulevardier', 'penicillin', 'bellini', 'mimosa', 'white_russian',
+  'black_russian', 'amaretto_sour', 'tequila_sunrise', 'sex_on_the_beach', 'cuba_libre', 'gimlet',
+  'clover_club', 'vesper', 'americano', 'spritz',
+];
+const POPULAR_RANK = new Map(POPULAR_IDS.map((id, i) => [id, i + 1]));
+
 /** Maakt van de ruwe index-items rijen met alles voorberekend wat filteren/sorteren nodig heeft. */
 export function prepareEntries(items) {
   return items.map((item, position) => {
     const entry = { ...item };
     entry.name = item.n || item.id;
+    entry.p = POPULAR_RANK.get(item.id) || 0; // vervangt de oude rang uit de import
     entry.nameNorm = normalizeText(entry.name);
     entry.mainIngredient = item.mi || '';
     entry.time = estimateMinutes(item);
@@ -316,7 +346,10 @@ export function applyFilters(entries, filters, ctx) {
   if (filters.sort === 'rating') {
     out.sort((a, b) => (ctx.ratings.get(b.id) || 0) - (ctx.ratings.get(a.id) || 0) || SORTS.name(a, b));
   } else {
-    out.sort(SORTS[filters.sort] || SORTS.name);
+    out.sort(SORTS[filters.sort] || SORTS.popular);
+    // Populair + zoeken: de cocktail die precies zo heet (bv. "Negroni", "Martini") staat altijd bovenaan.
+    const q = normalizeText(filters.q).trim();
+    if (filters.sort === 'popular' && q) out.sort((a, b) => (b.nameNorm === q) - (a.nameNorm === q));
   }
   return out;
 }
@@ -368,7 +401,7 @@ export function filtersToHash(filters, openId = null) {
   if (filters.fav) p.set('fav', '1');
   if (filters.maxTime) p.set('max', String(filters.maxTime));
   if (filters.rating !== 'all') p.set('rating', filters.rating);
-  if (filters.sort !== 'name') p.set('sort', filters.sort);
+  if (filters.sort !== 'popular') p.set('sort', filters.sort);
   GROUP_IDS.forEach((id) => { if (filters.groups[id].size) p.set(id, Array.from(filters.groups[id]).join(',')); });
   if (openId) p.set('open', openId);
   const s = p.toString();

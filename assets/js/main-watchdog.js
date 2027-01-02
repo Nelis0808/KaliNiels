@@ -28,6 +28,7 @@
 
 setTimeout(function () {
   if (window.__siteMainRan) return;
+  if (window.__reveal) window.__reveal();
   var banner = document.createElement('div');
   banner.setAttribute('role', 'alert');
   banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#B00020;color:#fff;font:14px/1.5 system-ui,sans-serif;padding:10px 16px;text-align:center;';

@@ -25,7 +25,7 @@ const chick = (x, y) => `<g transform="translate(${x} ${y}) scale(-1 1)">` + E('
 
 const SCENES = {
   hok: () => bg('#bfe6ff', '#8fce7a', 8) + '<!--onderwerp-->' + R('#c99a5b', -34, -26, 68, 46) + P('#c8482b', 'M-44-24L0-56l44 32z') + P('#5a3420', 'M-14 20V0q14-18 28 0v20z') + R('#fff6dc', -28, -16, 12, 12) + R('#fff6dc', 16, -16, 12, 12) + E('#f2cf73', 0, 22, 34, 6),
-  start: () => `<rect x="-170" y="-90" width="340" height="180" fill="#bfe6ff"/><rect x="-170" y="4" width="340" height="86" fill="#8fce7a"/>` + cloud(80, -34) + cloud(-90, -28) + C('#ffd23f', 34, -42, 9) + cloud(-30, -40) + '<!--onderwerp-->' + [-78, 0, 78].map((x) => E('#c99a5b', x, 14, 24, 8) + chick(x, 0)).join(''),
+  start: () => `<rect x="-170" y="-90" width="340" height="180" fill="#bfe6ff"/><rect x="-170" y="4" width="340" height="86" fill="#8fce7a"/>` + cloud(80, -34) + cloud(-90, -28) + C('#ffd23f', 34, -33, 9) + cloud(-30, -32) + '<!--onderwerp-->' + [-78, 0, 78].map((x) => E('#c99a5b', x, 14, 24, 8) + chick(x, 0)).join(''),
   // ganzenvak: een gans die de vaart erin houdt
   gans: (g) => bg('#aee0ff', '#e2c27a') + cloud(-28, -38) + cloud(30, -28) + P('#7cc26b', 'M-90 8q40-26 80-4t100-6v12H-90z')
     + g(2, -8, 0.52, 'rotate(10)') + L('M-38-18h-14M-36-6h-18M-34 6h-12', '#fff', 3) + [-30, -44].map((x) => C('#e8d3a8', x, 16, 5, 1.5)).join(''),
@@ -45,8 +45,10 @@ const SCENES = {
     + C('#9a6a42', -20, 9, 4, 1.5) + C('#9a6a42', 16, 13, 6, 1.5) + L('M-34-8l-6-10M32-8l7-10M-26-12v-9', '#7a5230', 4),
   trampoline: (g) => bg('#aee0ff', '#8fce7a', 12) + cloud(-28, -40) + cloud(28, -20) + g(0, -28, 0.44, 'rotate(-14)') + E('#e0433a', 0, 8, 32, 9) + E(INK, 0, 7, 22, 5, 0)
     + L('M-28 10l-6 16M28 10l6 16M-10 17l-2 11M10 17l2 11', INK, 4) + L('M-22-2q-4-8 0-14M22-2q4-8 0-14', '#fff', 3),
-  wind: (g) => bg('#b9dcff', '#8fce7a', 10) + P('#c8684a', 'M20 12l6-38h14l6 38z') + L('M33-26l-18-18M33-26l18-18M33-26l18 16M33-26l-18 16', '#fff6dc', 6)
-    + g(-12, -8, 0.46, 'rotate(8)') + L('M-52-34h26q8 0 5-7M-54-18h16M-48 6h22q7 0 4 7', '#fff', 3) + [[-36, -42], [-44, 16], [4, -40]].map(([x, y]) => E('#7fb544', x, y, 6, 3, 1)).join(''),
+  // molenLinks: molen en wind staan/komen van links, de gans rechts (kijkt nog steeds naar rechts)
+  wind: (g, molenLinks) => bg('#b9dcff', '#8fce7a', 10)
+    + `<g${molenLinks ? ' transform="translate(-66 0)"' : ''}>` + P('#c8684a', 'M20 12l6-38h14l6 38z') + L('M33-26l-18-18M33-26l18-18M33-26l18 16M33-26l-18 16', '#fff6dc', 6) + '</g>'
+    + g(molenLinks ? 18 : -12, -8, 0.46, 'rotate(8)') + L(molenLinks ? 'M-18-34h12q8 0 5-7M-20-16h14M-34 10h26q7 0 4 7' : 'M-52-34h26q8 0 5-7M-54-18h16M-48 6h22q7 0 4 7', '#fff', 3) + (molenLinks ? [[-8, -46], [-16, 2], [40, -36]] : [[-36, -42], [-44, 16], [4, -40]]).map(([x, y]) => E('#7fb544', x, y, 6, 3, 1)).join(''),
   skateboard: (g) => bg('#ffd9a0', '#9aa4b5', 10) + R('#c8684a', -50, -34, 24, 44) + R('#8b55c7', 26, -46, 24, 56) + L('M-44-24h10M-44-12h10M32-34h10M32-20h10', '#ffe680', 4)
     + g(0, -12, 0.46) + P('#8b55c7', 'M-30 10q6 9 12 8h34q9 1 14-8l-9 3h-42z') + C('#ffd23f', -14, 22, 5) + C('#ffd23f', 16, 22, 5) + L('M-50 4h-10M-46 14h-12', '#fff', 3),
   banaan: (g) => bg('#ffe9b8', '#c99a6b', 8) + g(-4, -16, 0.48, 'rotate(-38)') + P('#ffd93b', 'M2 8q12 24 38 8-2 12-18 16Q4 34 2 8z') + L('M2 8l-3-7') + L('M-40 6l-10 8M-30 14l-8 10M28-28l9-8M32-16h12', '#fff', 3),
@@ -75,16 +77,35 @@ const SCENES = {
   veer: (g) => bg('#3f5a8a', '#2f4a72', 12) + L('M0-58v14M-40-46l10 10M40-46l-10 10M-46-6h14M46-6h-14', '#ffe680', 3) + P('#ffd23f', 'M-18 12Q-22-30 6-44t26-6q-3 34-25 42t-25 20z') + L('M-24 20L27-44', INK, 2.5) + g(-26, 12, 0.3),
   mandje: (g) => bg('#ffd9d0', '#c99a6b', 12) + L('M-20-10q0-32 20-32t20 32', '#8a5230', 6) + P('#d99a55', 'M-32-12h64l-9 36h-46z') + L('M-27 0h54M-24 12h48M-10-11v34M10-11v34', '#8a5230')
     + `<text y="-18" font-size="22" font-weight="800" text-anchor="middle" fill="#8b55c7" stroke="#fff" stroke-width="4" paint-order="stroke">?</text>` + g(-34, 8, 0.28),
-  put: (g) => bg('#aee0ff', '#8fce7a', 12) + L('M-30 8v-52M30 8v-52', '#8a5230', 6) + P('#c8482b', 'M-42-40L0-62l42 22z') + L('M-30-30h60M0-30v16', '#8a5230', 3) + g(0, -4, 0.34) + P('#a7b4c2', 'M-38 8q0 34 38 34t38-34q-38 18-76 0z') + E('#a7b4c2', 0, 8, 38, 11) + E('#3f8fd0', 0, 8, 28, 7) + L('M-28 24h56M-12 17v7M14 24v10', '#6d7b8c', 2),
+  // in de put: achterrand en gat, dan de gans (onderkant afgesneden), dan de voorwand
+  put: (g) => bg('#aee0ff', '#8fce7a', 12) + L('M-34 8v-52M34 8v-52', '#8a5230', 6) + P('#c8482b', 'M-46-40L0-62l46 22z') + L('M-34-36h68', '#8a5230', 3)
+    + E('#a7b4c2', 0, 6, 38, 12) + E('#23476b', 0, 6, 29, 8)
+    + `<svg x="-29" y="-60" width="58" height="66" viewBox="-29 -60 58 66" overflow="hidden">${g(0, -6, 0.4)}</svg>`
+    + E('#3f8fd0', 0, 9, 22, 4, 0) + P('#a7b4c2', 'M-38 6C-38 11-23 14-29 8 -22 15 22 15 29 8 23 14 38 11 38 6V32Q38 44 0 44T-38 32z')
+    + L('M-36 24q36 11 72 0M-14 17v9M16 17v9M-2 32v10M-24 30v8M24 30v8', '#6d7b8c', 2),
 };
 
+/** Op welke vakken de gans de andere kant op kijkt (richting waarin de baan daar loopt). */
+const MIRRORED = {
+  standaard: [5, 27, 36, 39, 63],
+  hectisch: [5, 36, 45, 46, 54, 56, 64, 69, 81, 88, 92, 106, 131, 147, 162],
+};
+MIRRORED.super = MIRRORED.hectisch;
+export const sceneOptions = (mode, n) => ({ mirror: Boolean(MIRRORED[mode.id]?.includes(n)), molenLinks: mode.lastTile > 100 && n === 119 });
+
 /** Tafereel voor een vak; met look/color staat jouw eigen gans erin. */
-export function tileScene(tile, look = DEFAULT_LOOK, color = '#e0433a') {
+export function tileScene(tile, look = DEFAULT_LOOK, color = '#e0433a', { mirror = false, molenLinks = false } = {}) {
   const key = tile.type === 'gans' ? 'gans' : tile.art || { vooruit: 'wind', achteruit: 'banaan', wacht: 'slaap' }[tile.type] || tile.type;
-  const art = (SCENES[key === 'ruil' ? 'gans' : key] || SCENES.mandje)((x, y, s, extra, flip) => goose(x, y, s, look, color, extra, flip));
+  const scene = SCENES[key === 'ruil' ? 'gans' : key] || SCENES.mandje;
+  const draw = (turnGoose) => scene((x, y, s, extra, flip) => goose(x, y, s, look, color, extra, Boolean(flip) !== turnGoose), molenLinks);
+  let art = draw(false);
+  // Spiegelen: het hele tafereel, maar staat er tekst in (?, z, HATSJ) dan alleen de gans.
+  const wholeScene = mirror && !art.includes('<text');
+  if (mirror && !wholeScene) art = draw(true);
   // het onderwerp kleiner dan de achtergrond, zodat het ruim in het vak past; grote taferelen nog kleiner
   const k = ['kanon', 'trampoline', 'put', 'veer', 'ballon'].includes(key) ? 0.6 : 0.76;
   const [back, ...rest] = art.split('<!--onderwerp-->');
   const subject = rest.join('');
-  return `${back}<g transform="translate(0 -10) scale(${k}) translate(0 10)">${subject}</g>`;
+  const html = `${back}<g transform="translate(0 -10) scale(${k}) translate(0 10)">${subject}</g>`;
+  return wholeScene ? `<g transform="scale(-1 1)">${html}</g>` : html;
 }

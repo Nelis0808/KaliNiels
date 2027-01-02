@@ -21,6 +21,22 @@
 // (e.g. a chart library) needs to re-render when a theme flips.
 // =================================================================
 
+import { prefersReducedMotion } from './utils.js';
+
+// Navbar, body en al het andere wisselen in hetzelfde frame: losse CSS-transities
+// staan even uit, en waar mogelijk vloeit de hele pagina als één geheel over.
+function switchAtOnce(apply) {
+  const root = document.documentElement;
+  const done = () => root.classList.remove('theme-switching');
+  root.classList.add('theme-switching');
+  if (document.startViewTransition && !prefersReducedMotion()) {
+    document.startViewTransition(apply).finished.finally(done);
+  } else {
+    apply();
+    requestAnimationFrame(() => requestAnimationFrame(done));
+  }
+}
+
 const STORAGE_KEY       = 'theme-preference';
 const COLOR_STORAGE_KEY = 'color-theme-preference';
 
@@ -67,7 +83,7 @@ export function initTheme() {
   toggleBtn.addEventListener('click', () => {
     const current = document.documentElement.getAttribute('data-theme');
     const next = current === 'dark' ? 'light' : 'dark';
-    applyTheme(next, toggleBtn);
+    switchAtOnce(() => applyTheme(next, toggleBtn));
     localStorage.setItem(STORAGE_KEY, next);
   });
 }
@@ -100,7 +116,7 @@ export function initColorTheme() {
   toggleBtn.addEventListener('click', () => {
     const current = document.documentElement.getAttribute('data-color-theme');
     const next = current === 'pink' ? 'blue' : 'pink';
-    applyColorTheme(next, toggleBtn);
+    switchAtOnce(() => applyColorTheme(next, toggleBtn));
     localStorage.setItem(COLOR_STORAGE_KEY, next);
   });
 }

@@ -773,3 +773,6 @@ body.rpt-modal-open {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Onder het laatste blok evenveel ruimte als onder de naar-boven-knop */
+:is(#receptenApp, #ahReceptenApp, #eigenReceptenApp) { padding-bottom: var(--space-5); }

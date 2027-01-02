@@ -8,6 +8,36 @@ import { VIEW } from './geometry.js';
 import { sfx } from './sound.js';
 
 const DARK_PIPS = ['#d7ac12', '#bdbdbd', '#4fcbf2'];
+export const DIE_GAP = 96; // zoveel ruimte (middelpunt tot middelpunt) tussen twee liggende stenen
+
+// spiegelen tegen de wanden = botsen met het hek
+const wall = (v, min, max) => {
+  const size = max - min;
+  const m = (((v - min) % (2 * size)) + 2 * size) % (2 * size);
+  return { v: min + (m > size ? 2 * size - m : m), side: Math.floor((v - min) / size) };
+};
+const landing = ({ from, angle, distance }) => ({
+  x: wall(from.x + Math.cos(angle) * distance, 56, VIEW.w - 56).v,
+  y: wall(from.y + Math.sin(angle) * distance, 70, VIEW.h - 56).v,
+});
+
+/** Past richting en afstand zo aan dat geen twee stenen op dezelfde plek eindigen. */
+export function planThrows(wanted, taken = []) {
+  const spots = [...taken];
+  return wanted.map((t) => {
+    let best = t; let room = -1;
+    for (let k = 0; k < 120 && room < DIE_GAP; k += 1) {
+      // eerst de gewenste worp, daarna steeds iets verder ernaast
+      const step = Math.ceil(k / 2) * (k % 2 ? 1 : -1);
+      const candidate = { ...t, angle: t.angle + step * 0.07, distance: t.distance + (k % 5) * 35 };
+      const p = landing(candidate);
+      const free = Math.min(Infinity, ...spots.map((q) => Math.hypot(p.x - q.x, p.y - q.y)));
+      if (free > room) { room = free; best = candidate; }
+    }
+    spots.push(landing(best));
+    return best;
+  });
+}
 
 export function createDie(layer, onClick) {
   const el = document.createElement('button');
@@ -23,7 +53,6 @@ export function createDie(layer, onClick) {
   const reset = (value) => { delete die.dataset.v; showDie(die, value); };
 
   let resting = false;
-  const off = { x: 0, y: 0, vx: 0, vy: 0 };
 
   return {
     nudge(g) {
@@ -37,12 +66,8 @@ export function createDie(layer, onClick) {
     get pos() { return pos; },
     get shown() { return !el.hidden; },
     get rolling() { return !el.hidden && !resting && el.disabled; },
-    /** Botsing met een andere steen: opzij, en tijdens het rollen ook terugstuiteren. */
+    /** Een liggende steen een stukje opzij schuiven. */
     push(dx, dy) {
-      if (!resting && el.disabled) {
-        Object.assign(off, { x: off.x + dx, y: off.y + dy, vx: off.vx + dx * 0.5, vy: off.vy + dy * 0.5 });
-        return;
-      }
       pos = { x: Math.max(56, Math.min(VIEW.w - 56, pos.x + dx)), y: Math.max(70, Math.min(VIEW.h - 56, pos.y + dy)) };
       el.style.left = `${pos.x}px`;
       el.style.top = `${pos.y}px`;
@@ -70,22 +95,14 @@ export function createDie(layer, onClick) {
       el.disabled = true;
       el.classList.remove('is-ready');
       const from = { ...pos };
-      // spiegelen tegen de wanden = botsen
-      const wall = (v, min, max) => {
-        const size = max - min;
-        const m = (((v - min) % (2 * size)) + 2 * size) % (2 * size);
-        return { v: min + (m > size ? 2 * size - m : m), side: Math.floor((v - min) / size) };
-      };
-      Object.assign(off, { x: 0, y: 0, vx: 0, vy: 0 });
       const start = performance.now();
       let lastSide = '0,0';
       const travel = new Promise((done) => {
         const step = (now) => {
           const f = Math.min(1, (now - start) / duration);
           const s = distance * (1 - (1 - f) ** 2.2);
-          off.x += off.vx; off.y += off.vy; off.vx *= 0.88; off.vy *= 0.88;
-          const x = wall(from.x + off.x + Math.cos(angle) * s, 56, VIEW.w - 56);
-          const y = wall(from.y + off.y + Math.sin(angle) * s, 70, VIEW.h - 56);
+          const x = wall(from.x + Math.cos(angle) * s, 56, VIEW.w - 56);
+          const y = wall(from.y + Math.sin(angle) * s, 70, VIEW.h - 56);
           const side = `${x.side},${y.side}`;
           if (side !== lastSide) { lastSide = side; sfx.clack(0.22); }
           pos = { x: x.v, y: y.v };

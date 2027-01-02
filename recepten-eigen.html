@@ -22,6 +22,7 @@
 <html lang="nl">
 <head>
   <meta charset="UTF-8">
+  <script src="assets/js/boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex, nofollow">
@@ -56,6 +57,10 @@
       <div class="container">
         <h1>📖 Recepten-Eigen</h1>
         <p>Je eigen recepten — met foto, rating, aantal personen en favorieten.</p>
+        <div class="hero-links">
+          <a class="btn btn-outline" href="ah-recepten.html">Albert-Heijn recepten</a>
+          <a class="btn btn-outline" href="recepten-website.html">Website recepten</a>
+        </div>
       </div>
     </section>
 
@@ -115,6 +120,10 @@
         <p id="rpeStatus" class="rpt-status" role="status" aria-live="polite"></p>
 
         <div id="rpeResults" class="rpt-results"></div>
+
+        <div class="text-center mt-2">
+          <button type="button" id="rpeLoadMore" class="btn btn-primary hidden">Meer laden</button>
+        </div>
       </div>
     </section>
   </main>

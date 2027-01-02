@@ -34,7 +34,7 @@ import * as D from './cocktail-data.js';
 
 const PAGE_SIZE = 48; // "Meer laden" voegt er telkens zoveel toe
 const MAX_GLASSES = 20;
-const STORE = { glasses: 'cocktails-glazen', presets: 'cocktails-mijn-filters', moreOpen: 'cocktails-meer-filters-open' };
+const STORE = { glasses: 'cocktails-glazen', presets: 'cocktails-mijn-filters' };
 const LETTER_OPTIONS = ['0-9', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
 
 const store = {
@@ -145,7 +145,6 @@ export function initCocktails() {
   // ---------------------------------------------------------------- opbouw van de filters
   function buildGroupDefs() {
     const hasPopular = entries.some((e) => e.p);
-    if (!hasPopular) { const opt = el.sort.querySelector('option[value="popular"]'); if (opt) opt.remove(); }
     (cfg.groups || []).filter((g) => g.id !== 'popular' || hasPopular).forEach((g) => groupDefs.push({ ...g, options: (g.options || []).map((o) => ({ ...o })) }));
     groupDefs.push({ id: 'letter', label: 'Beginletter', emoji: '🔤', options: LETTER_OPTIONS.map((l) => ({ id: l, label: l })) });
     // waarden die wel in de data zitten maar niet in config.js: achteraan toevoegen
@@ -284,7 +283,7 @@ export function initCocktails() {
     const chips = activeChips();
     chipActions = chips.map((c) => c.clear);
     el.active.innerHTML = chips.map((c, i) => `<button type="button" class="ct-active-chip" data-i="${i}" aria-label="Filter verwijderen: ${escapeHtml(c.label)}">${escapeHtml(c.label)} <span aria-hidden="true">✕</span></button>`).join('');
-    const any = chips.length > 0 || filters.sort !== 'name';
+    const any = chips.length > 0 || filters.sort !== 'popular';
     el.reset.disabled = !any;
     el.resetInPanel.disabled = !any;
     el.savePreset.disabled = chips.length === 0;
@@ -559,7 +558,13 @@ export function initCocktails() {
     syncHearts(entry.id);
     el.tips.innerHTML = (detail.tips || []).map((t) => `<li>${escapeHtml(t)}</li>`).join('');
     el.tipsSection.classList.toggle('hidden', !(detail.tips || []).length);
-    el.variations.innerHTML = (detail.variations || []).map((v) => `<li>${v.name ? `<strong>${escapeHtml(v.name)}</strong>` : ''}${v.name && v.text ? ' — ' : ''}${escapeHtml(v.text || '')}</li>`).join('');
+    el.variations.innerHTML = (detail.variations || []).map((v) => {
+      const inner = `${v.name ? `<strong>${escapeHtml(v.name)}</strong>` : ''}${v.name && v.text ? ' — ' : ''}${escapeHtml(v.text || '')}`;
+      // bestaat de variatie als cocktail, dan is de hele regel een link ernaartoe
+      const wanted = D.normalizeText(v.name).trim();
+      const target = wanted && entries.find((e) => e.id !== entry.id && e.nameNorm.trim() === wanted);
+      return target ? `<li class="has-link"><a href="#open=${encodeURIComponent(target.id)}" data-open="${escapeHtml(target.id)}">${inner}</a></li>` : `<li>${inner}</li>`;
+    }).join('');
     el.variationsSection.classList.toggle('hidden', !(detail.variations || []).length);
     el.sourceLink.href = `${sourceOrigin}/cocktail/${encodeURIComponent(entry.id)}`;
     renderRelated(detail);
@@ -597,7 +602,7 @@ export function initCocktails() {
         detailCache.set(id, detail);
       }
       if (token !== modal.token) return; // intussen een andere cocktail geopend
-      renderModal(entry, detail);
+      renderModal(entry, { ...detail, steps: D.cleanSteps(detail) });
     } catch (error) {
       if (token !== modal.token) return;
       el.loading.classList.add('hidden');
@@ -658,7 +663,6 @@ export function initCocktails() {
     el.more.classList.toggle('hidden', !open);
     el.moreToggle.setAttribute('aria-expanded', String(open));
     el.moreToggle.classList.toggle('is-open', open);
-    store.set(STORE.moreOpen, open ? '1' : '0');
     if (open) updateGroups();
   }
 
@@ -797,6 +801,12 @@ export function initCocktails() {
     const b = ev.target.closest('[data-star]');
     if (b && modal.id) setRating(modal.id, Number(b.dataset.star));
   });
+  el.variations.addEventListener('click', (ev) => {
+    const a = ev.target.closest('a[data-open]');
+    if (!a || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    ev.preventDefault();
+    openCocktail(a.dataset.open, { push: true });
+  });
   el.related.addEventListener('click', (ev) => { const b = ev.target.closest('[data-open]'); if (b) openCocktail(b.dataset.open, { push: true }); });
   el.minus.addEventListener('click', () => setGlasses(modal.glasses - 1));
   el.plus.addEventListener('click', () => setGlasses(modal.glasses + 1));
@@ -819,7 +829,14 @@ export function initCocktails() {
     if (ev.key === 'ArrowLeft') { ev.preventDefault(); goToSlide(currentSlide() - 1); }
     if (ev.key === 'ArrowRight') { ev.preventDefault(); goToSlide(currentSlide() + 1); }
   });
-  const stepGo = (li) => { if (!li) return; const i = stepSlide(Number(li.dataset.step)); if (i >= 0) { goToSlide(i); el.gallery.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } };
+  // bovenkant van de popup-kaart in beeld, met een paar pixels lucht erboven
+  function scrollToCardTop() {
+    const card = el.overlay.querySelector('.ct-modal-card');
+    const top = el.overlay.scrollTop + card.getBoundingClientRect().top - el.overlay.getBoundingClientRect().top - 12;
+    el.overlay.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    card.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  const stepGo = (li) => { if (!li) return; const i = stepSlide(Number(li.dataset.step)); if (i >= 0) { goToSlide(i); scrollToCardTop(); } };
   el.steps.addEventListener('click', (ev) => stepGo(ev.target.closest('li.has-photo')));
   el.steps.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { const li = ev.target.closest('li.has-photo'); if (li) { ev.preventDefault(); stepGo(li); } } });
   window.addEventListener('resize', debounce(() => { if (modal.id) el.track.scrollLeft = currentSlide() * el.track.clientWidth; }, 150));
@@ -875,8 +892,7 @@ export function initCocktails() {
     updatePresets();
     const parsed = D.hashToFilters(location.hash);
     filters = parsed.filters;
-    const hasGroupFilters = groupFilterCount() > 0;
-    setMoreOpen(hasGroupFilters || store.get(STORE.moreOpen, '1') !== '0');
+    setMoreOpen(false);   // bij binnenkomst altijd dicht; de teller op de knop toont actieve filters
     refresh({ hash: false });
     if (parsed.openId && byId.has(parsed.openId)) openCocktail(parsed.openId, { push: false });
   }

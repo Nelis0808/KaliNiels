@@ -52,15 +52,10 @@
 // a dead end.
 //
 // BACKUP, NOT AUTO-REFRESH: this page never goes to ah.nl by itself and
-// has no retrieve button. What you see is the BACKUP — the last
-// successful retrieval of exactly that list (kept in the Worker's KV, so
-// both people see the same one, and in localStorage on this device as a
-// fallback). The backups are filled by ONE button on dev.html ("Alles
-// ophalen van AH.nl"), which walks over every category and subcategory.
-// If AH blocks the Worker, nothing here changes: the backup stays.
-// All stored pages are shown at once (no "Meer laden"). Opening a
-// recipe uses its own backup too: only the very first time a recipe is
-// opened does the Worker fetch its details from AH (and keeps them).
+// has no retrieve button. On load it reads the whole stored database in one
+// request (GET /all); choosing, searching, sorting and "Meer laden" then work
+// from memory. The device keeps a copy in localStorage as a fallback. The
+// database is filled from dev.html. Opening a recipe uses its own backup too.
 // See ah_recepten_worker.js for the other half.
 // =================================================================
 
@@ -70,10 +65,9 @@ import { setupRecipeToList } from './recipe-to-list.js';
 import { heartHtml } from './recipe-heart.js';
 import { NO_RESULTS_TEXT, SERVINGS_STORAGE_KEY, normalizeText, queryWords, suggestQuery, createSuggestion } from './recipe-search.js';
 
-// Wanneer "Alles" voor het laatst bij de Worker is ververst (1x per dag op de achtergrond).
-const ALL_REFRESHED_KEY = 'ah-recepten-alles-ververst';
-const ALL_REFRESH_MS = 24 * 60 * 60 * 1000;
 const RATE_LIMIT_TEXT = 'Te veel aanvragen';
+const PAGE_SIZE = 24;
+const MAX_PAGES = 12; // veiligheidsgrens; een lijst is normaal 1-3 pagina's
 const MIN_SERVINGS = 1;
 const MAX_SERVINGS = 20;
 
@@ -244,17 +238,12 @@ async function fetchRecipeDetailData(workerUrl, path) {
   return data;
 }
 
-// ---- Zoeken in de opgeslagen lijsten --------------------------------
-// De backups zijn per exacte selectie bewaard (categorie [+ subcategorie]),
-// dus een vrije zoekterm als "kip" bestaat daar nooit als eigen lijst. Daarom
-// wordt er bij een zoekterm NIET naar een (niet bestaande) opgeslagen lijst
-// gevraagd, maar worden alle relevante opgeslagen lijsten samengevoegd en
-// hier in de browser op woorden doorzocht.
+// ---- De database ----------------------------------------------------
+// Alle opgeslagen lijsten staan na het laden in het geheugen; kiezen, zoeken,
+// sorteren en "Meer laden" doen daarna geen enkel verzoek meer.
+const DB_BACKUP_KEY = 'all';
+const listKey = (type, query) => `${type}|${String(query || '').toLowerCase()}`;
 
-const SEARCH_MAX_PAGES = 12;
-
-// Zelfde volgorde van parameters als buildParams() (de backup-sleutel is de
-// letterlijke querystring, dus de volgorde moet kloppen).
 function listParams(type, query, page) {
   const params = new URLSearchParams({ page: String(page) });
   if (type) params.set('type', type);
@@ -262,35 +251,39 @@ function listParams(type, query, page) {
   return params;
 }
 
-// Alle pagina's van één opgeslagen lijst. Eerst de kopie op dit apparaat
-// (geen netwerk), anders de Worker.
-async function loadWholeStoredList(workerUrl, type, query, fresh = false) {
+// De kopie op dit apparaat van één lijst (oudere opslagvorm, één per pagina).
+function readDeviceList(type, query) {
   const recipes = [];
-  let failed = false;
-  let usedLocal = false;
-  for (let page = 0; page < SEARCH_MAX_PAGES; page += 1) {
-    const params = listParams(type, query, page);
-    const local = fresh ? null : readBackup(`list:${params.toString()}`);
-    let data;
-    if (local && Array.isArray(local.payload.recipes) && local.payload.recipes.length) {
-      const next = readBackup(`list:${listParams(type, query, page + 1).toString()}`);
-      usedLocal = true;
-      data = decodeDeep({ ...local.payload, hasMore: Boolean(next && next.payload.recipes?.length) });
-    } else {
-      try {
-        data = await fetchRecipeList(workerUrl, params);
-      } catch (error) {
-        if (error.message.includes(RATE_LIMIT_TEXT)) throw error; // de aanroeper wacht en probeert opnieuw
-        failed = true;
-        break;
-      }
-    }
-    const batch = Array.isArray(data.recipes) ? data.recipes : [];
-    if (batch.length === 0) break;
-    recipes.push(...batch);
-    if (!data.hasMore) break;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const entry = readBackup(`list:${listParams(type, query, page).toString()}`);
+    const batch = entry?.payload?.recipes;
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    recipes.push(...decodeDeep(batch));
   }
-  return { recipes, failed, usedLocal };
+  return recipes;
+}
+
+// Reserve voor een Worker zonder GET /all: één ontbrekende lijst pagina voor pagina.
+async function fetchList(workerUrl, type, query) {
+  const recipes = [];
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const data = await fetchRecipeList(workerUrl, listParams(type, query, page));
+    const batch = Array.isArray(data.recipes) ? data.recipes : [];
+    recipes.push(...batch);
+    if (batch.length === 0 || !data.hasMore) break;
+  }
+  return recipes;
+}
+
+// Na een geslaagde GET /all zijn de losse lijst-kopieën overbodig.
+function removeListBackups() {
+  try {
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith(`${BACKUP_PREFIX}list:`))
+      .forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // alleen opruimen
+  }
 }
 
 function numberOf(value) {
@@ -370,8 +363,6 @@ export function initAhRecepten() {
     categoryId: categories[0]?.id || null,
     subcategoryId: 'all',
     query: '',
-    page: 0,
-    loading: false,
   };
 
   function activeCategory() {
@@ -421,7 +412,7 @@ export function initAhRecepten() {
   }
 
   function setMode(mode, categoryId) {
-    state = { ...state, mode, categoryId: categoryId ?? state.categoryId, subcategoryId: 'all', query: '', page: 0 };
+    state = { ...state, mode, categoryId: categoryId ?? state.categoryId, subcategoryId: 'all', query: '' };
     searchInput.value = '';
     renderTabs();
     renderSubcategoryChips();
@@ -429,22 +420,7 @@ export function initAhRecepten() {
     runQuery();
   }
 
-  // ---- Querying the Worker -----------------------------------------
-
-  function buildParams() {
-    const cat = state.mode === 'category' ? activeCategory() : null;
-    const subcat = cat?.subcategories?.find((s) => s.id === state.subcategoryId);
-
-    const queryParts = [];
-    if (subcat) queryParts.push(subcat.query);
-    if (state.query) queryParts.push(state.query);
-
-    const params = new URLSearchParams({ page: String(state.page) });
-    if (cat) params.set('type', cat.type);
-    const query = queryParts.join(' ').trim();
-    if (query) params.set('query', query);
-    return params;
-  }
+  // ---- Tonen uit de database ---------------------------------------
 
   // Short, human description of what is currently selected ("Pasta · Kip", "kip pittig", ...)
   function describeSelection() {
@@ -453,11 +429,14 @@ export function initAhRecepten() {
     return [cat?.label, subcat?.label, state.query].filter(Boolean).join(' · ') || 'je selectie';
   }
 
-  // Shows the stored backup of the current selection: ALL stored pages at once
-  // (AH itself is never contacted from here). A newer selection cancels an
-  // older one that is still loading. With a search word: see runSearch().
+  // Elke nieuwe keuze maakt een lopende "Bedoeld u"-zoekactie ongeldig.
   let queryToken = 0;
-  const MAX_PAGES = 12; // safety net; the lists are normally 1-3 pages
+  let visibleCount = PAGE_SIZE;
+  const loadMoreBtn = qs('#reptLoadMore', root);
+
+  let db = new Map(); // "type|query" -> { recipes, fallbackUsed }
+  let dbLoading = true;
+  let missingLists = 0;
 
   // What is currently loaded (before sorting/filtering) + how to describe it.
   let currentRecipes = [];
@@ -466,7 +445,6 @@ export function initAhRecepten() {
   // Sorteren + snelfilters (alleen voor wat nu op het scherm staat).
   const sortState = { key: 'default', maxMinutes: null, maxKcal: null }; // maximum door jou ingevuld, null = geen filter
 
-  const poolCache = new Map(); // "type|query" -> recipes of that stored list
   let searchTexts = []; // woorden waaruit "Bedoeld u" mag kiezen
   let searchHays = []; // { recipe, haystack } van alles waarin gezocht is
 
@@ -485,6 +463,7 @@ export function initAhRecepten() {
 
   // Niets gevonden: melding, en bij een zoekterm eventueel "Bedoeld u: …".
   async function showNoResults() {
+    loadMoreBtn.classList.add('hidden');
     resultsEl.innerHTML = '';
     statusEl.textContent = currentMeta.emptyMessage || NO_RESULTS_TEXT;
     if (!state.query || currentMeta.emptyMessage) return;
@@ -530,73 +509,82 @@ export function initAhRecepten() {
       return;
     }
 
-    resultsEl.innerHTML = list.map(renderCard).join('');
+    const favorites = state.mode === 'favorites'; // die tonen alles, net als bij Recepten elders
+    const shown = favorites ? list : list.slice(0, visibleCount);
+    resultsEl.innerHTML = shown.map(renderCard).join('');
     qsa('.fade-up', resultsEl).forEach((el) => el.classList.add('visible'));
+    loadMoreBtn.classList.toggle('hidden', shown.length >= list.length);
 
-    let text = `${list.length} recept${list.length === 1 ? '' : 'en'} geladen.`;
+    let text = shown.length < list.length
+      ? `${shown.length} van ${list.length} recepten geladen.`
+      : `${list.length} recept${list.length === 1 ? '' : 'en'} geladen.`;
     if (missing) text += ` ${missing} zonder ${sortState.key === 'kcal' ? 'kcal-gegevens' : 'tijd'} staan onderaan.`;
     if (currentMeta.fallbackUsed) text += ' Categorie niet exact herkend bij AH — er is op trefwoord gezocht.';
     if (currentMeta.note) text += ` ${currentMeta.note}`;
     statusEl.textContent = text;
   }
 
-  async function runQuery() {
+  function runQuery() {
+    queryToken += 1;
+    visibleCount = PAGE_SIZE;
+    showSelection();
+  }
+
+  // Tekent de huidige keuze uit de database (geen netwerk).
+  function showSelection() {
     suggestion.hide();
     if (state.mode === 'favorites') {
-      queryToken += 1;
       renderFavoritesView();
       return;
     }
+    loadMoreBtn.classList.add('hidden');
     if (state.mode === 'search' && !state.query) {
-      queryToken += 1;
       currentRecipes = [];
       resultsEl.innerHTML = '';
       statusEl.textContent = 'Typ een zoekterm en druk op zoeken.';
       return;
     }
-    if (state.query || state.mode === 'all') {
-      runStored();
+    if (dbLoading && db.size === 0) {
+      resultsEl.innerHTML = '';
+      statusEl.textContent = 'Bezig met laden…';
       return;
     }
-    const token = (queryToken += 1);
-    resultsEl.innerHTML = '';
-    statusEl.textContent = 'Bezig met laden…';
 
-    try {
-      const collected = [];
-      let count = 0;
-      let fallbackUsed = false;
-      let noBackup = false;
+    const words = queryWords(state.query);
+    const cat = state.mode === 'category' ? activeCategory() : null;
+    const sub = cat?.subcategories?.find((s) => s.id === state.subcategoryId);
+    // Een categorie zonder zoekterm = alleen de lijst zelf; anders alle relevante lijsten.
+    const specs = cat && !words.length
+      ? [{ type: cat.type, query: sub?.query || '', tag: sub ? `${sub.query} ${sub.label}` : cat.label }]
+      : searchSpecs();
 
-      for (let page = 0; page < MAX_PAGES; page += 1) {
-        state.page = page;
-        const data = await fetchRecipeList(workerUrl, buildParams());
-        if (token !== queryToken) return; // another selection was made meanwhile
-        const recipes = Array.isArray(data.recipes) ? data.recipes : [];
-        if (page === 0) {
-          noBackup = Boolean(data.noBackup);
-          count = Number(data.count) || 0;
-          fallbackUsed = Boolean(data.fallbackUsed);
-        }
-        if (recipes.length === 0) break;
-        collected.push(...recipes);
-        if (!data.hasMore) break;
-      }
+    const pool = new Map(); // id -> { recipe, hay }
+    let fallbackUsed = false;
+    specs.forEach((spec) => {
+      const list = db.get(listKey(spec.type, spec.query));
+      if (!list) return;
+      fallbackUsed = fallbackUsed || Boolean(cat && !words.length && list.fallbackUsed);
+      list.recipes.forEach((recipe) => {
+        const entry = pool.get(recipe.id);
+        if (entry) entry.hay += ` ${spec.tag}`;
+        else pool.set(recipe.id, { recipe, hay: `${spec.tag} ${recipe.title} ${recipe.category || ''} ${recipe.subcategory || ''}` });
+      });
+    });
 
-      currentRecipes = collected;
-      currentMeta = {
-        count,
-        fallbackUsed,
-        emptyMessage: noBackup
-          ? `Nog niets opgeslagen voor ${describeSelection()}. Haal de recepten op via de dev-pagina (“Alles ophalen van AH.nl”).`
-          : '',
-      };
-      renderResults();
-    } catch (error) {
-      if (token !== queryToken) return;
-      console.error('Recepten worker error:', error);
-      statusEl.textContent = `❌ Kon geen recepten laden (${error.message}). Probeer het later opnieuw.`;
-    }
+    const entries = [...pool.values()].map(({ recipe, hay }) => ({ recipe, haystack: normalizeText(hay) }));
+    searchHays = entries;
+    searchTexts = entries.map(({ recipe }) => `${recipe.title} ${recipe.category || ''} ${recipe.subcategory || ''}`)
+      .concat(specs.map((spec) => spec.tag));
+    currentRecipes = entries.filter(({ haystack }) => words.every((word) => haystack.includes(word))).map(({ recipe }) => recipe);
+    currentMeta = {
+      count: 0,
+      fallbackUsed,
+      note: missingLists ? `${missingLists} lijst${missingLists === 1 ? ' is' : 'en zijn'} nog niet geladen.` : '',
+      emptyMessage: pool.size > 0 ? '' : missingLists
+        ? '❌ Kon geen recepten laden. Probeer het later opnieuw.'
+        : `Nog niets opgeslagen voor ${describeSelection()}. Haal de recepten op via de dev-pagina (“Alles ophalen van AH.nl”).`,
+    };
+    renderResults();
   }
 
   // Which stored lists to search through for the current screen:
@@ -620,105 +608,65 @@ export function initAhRecepten() {
     ];
   }
 
-  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // ---- Database laden (één keer per paginabezoek) ---------------------
 
-  // Eén opgeslagen lijst (uit het geheugen als die al geladen is). Zegt de Worker
-  // "te veel aanvragen", dan even wachten en opnieuw proberen.
-  let usedDeviceCopy = false; // kwam (een deel van) wat er staat uit de kopie op dit apparaat?
+  const allSpecs = () => categories.flatMap((c) => [
+    { type: c.type, query: '' },
+    ...(c.subcategories || []).map((s) => ({ type: c.type, query: s.query })),
+  ]);
 
-  async function storedList(spec, token, fresh) {
-    const key = `${spec.type}|${spec.query}`;
-    if (!fresh && poolCache.has(key)) return { spec, recipes: poolCache.get(key), failed: false };
-    for (let attempt = 0; attempt < 5 && token === queryToken; attempt += 1) {
-      try {
-        const { recipes, failed, usedLocal } = await loadWholeStoredList(workerUrl, spec.type, spec.query, fresh);
-        if (usedLocal) usedDeviceCopy = true;
-        if (!failed) poolCache.set(key, recipes);
-        return { spec, recipes, failed };
-      } catch {
-        statusEl.textContent = 'Even wachten: de AH-server krijgt te veel aanvragen. Over een minuut gaat het laden verder…';
-        await wait(61000);
-      }
-    }
-    return { spec, recipes: [], failed: true };
+  const toDb = (lists) => new Map(lists.map((l) => [listKey(l.type, l.query), { recipes: l.recipes, fallbackUsed: Boolean(l.fallbackUsed) }]));
+
+  function readDeviceDb() {
+    const stored = readBackup(DB_BACKUP_KEY);
+    if (stored && Array.isArray(stored.payload.lists)) return toDb(decodeDeep(stored.payload.lists));
+    return toDb(allSpecs()
+      .map((spec) => ({ ...spec, recipes: readDeviceList(spec.type, spec.query) }))
+      .filter((list) => list.recipes.length));
   }
 
-  // Alle relevante opgeslagen lijsten samen ("Alles", en elke zoekopdracht),
-  // hier in de browser op woorden doorzocht.
-  async function runStored({ fresh = false } = {}) {
-    const token = (queryToken += 1);
-    const words = queryWords(state.query);
-    const specs = searchSpecs();
-    const pool = new Map(); // id -> { recipe, hay }
-    let failures = 0;
+  async function loadMissingLists() {
+    const missing = allSpecs().filter((spec) => !db.has(listKey(spec.type, spec.query)));
+    let stop = false;
+    for (let i = 0; i < missing.length && !stop; i += 4) {
+      await Promise.all(missing.slice(i, i + 4).map(async (spec) => {
+        try {
+          const recipes = await fetchList(workerUrl, spec.type, spec.query);
+          db.set(listKey(spec.type, spec.query), { recipes, fallbackUsed: false });
+        } catch (error) {
+          missingLists += 1;
+          if (error.message.includes(RATE_LIMIT_TEXT)) stop = true; // niet wachten, volgende bezoek verder
+        }
+      }));
+    }
+    if (stop) missingLists = allSpecs().filter((spec) => !db.has(listKey(spec.type, spec.query))).length;
+  }
 
-    const show = (note = '') => {
-      const entries = [...pool.values()].map(({ recipe, hay }) => ({ recipe, haystack: normalizeText(hay) }));
-      searchHays = entries;
-      searchTexts = entries.map(({ recipe }) => `${recipe.title} ${recipe.category || ''} ${recipe.subcategory || ''}`)
-        .concat(specs.map((spec) => spec.tag));
-      currentRecipes = entries.filter(({ haystack }) => words.every((word) => haystack.includes(word))).map(({ recipe }) => recipe);
-      currentMeta = {
-        count: 0,
-        fallbackUsed: false,
-        note,
-        emptyMessage: pool.size > 0 ? '' : failures
-          ? '❌ Kon geen recepten laden. Probeer het later opnieuw.'
-          : 'Er is nog niets opgeslagen om in te zoeken. Haal de recepten op via de dev-pagina (“Alles ophalen van AH.nl”).',
-      };
-      renderResults();
-    };
-
+  async function loadDatabase() {
+    db = readDeviceDb();
+    showSelection(); // wat dit apparaat al heeft staat er meteen
+    const before = JSON.stringify([...db]);
     try {
-      if (!fresh) {
-        resultsEl.innerHTML = '';
-        statusEl.textContent = 'Bezig met laden…';
+      const response = await fetch(`${workerUrl}/all`);
+      if (response.status === 404) {
+        await loadMissingLists(); // Worker nog niet opnieuw gedeployd
+      } else {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        const lists = decodeDeep(Array.isArray(data.lists) ? data.lists : []);
+        if (lists.length) {
+          db = toDb(lists);
+          removeListBackups();
+          writeBackup(DB_BACKUP_KEY, { lists });
+        }
       }
-      const mains = specs.filter((spec) => !spec.query).length;
-      for (let i = 0; i < specs.length; i += 4) {
-        const lists = await Promise.all(specs.slice(i, i + 4).map((spec) => storedList(spec, token, fresh)));
-        if (token !== queryToken) return;
-        lists.forEach(({ spec, recipes, failed }) => {
-          if (failed) failures += 1;
-          recipes.forEach((recipe) => {
-            const entry = pool.get(recipe.id);
-            if (entry) entry.hay += ` ${spec.tag}`;
-            else pool.set(recipe.id, { recipe, hay: `${spec.tag} ${recipe.title} ${recipe.category || ''} ${recipe.subcategory || ''}` });
-          });
-        });
-        const done = Math.min(i + 4, specs.length);
-        if (fresh || done >= specs.length) continue;
-        // Tussendoor alvast tonen zodra elke categorie iets heeft.
-        if (!words.length && (done === 4 || (done >= mains && done < mains + 4)) && pool.size) show(`Meer recepten laden… (${done}/${specs.length} lijsten)`);
-        else statusEl.textContent = `${words.length ? 'Doorzoeken' : 'Bezig met laden'}… (${done}/${specs.length} lijsten)`;
-      }
-      show(failures ? `${failures} lijst${failures === 1 ? '' : 'en'} kon${failures === 1 ? '' : 'den'} niet worden geladen.` : '');
     } catch (error) {
-      if (token !== queryToken) return;
-      console.error('Zoeken mislukt:', error);
-      statusEl.textContent = `❌ Laden mislukt (${error.message}). Probeer het later opnieuw.`;
-      return;
+      console.error('Kon de receptendatabase niet laden:', error);
+      if (db.size === 0) missingLists = allSpecs().length;
     }
-
-    // Alles kwam net van de Worker: dan hoeft er niet meteen nog eens ververst te worden.
-    if (fresh || (specs.length === allSpecCount() && !usedDeviceCopy)) {
-      if (!failures) markRefreshed();
-    } else if (state.mode === 'all' && !words.length && allIsStale()) {
-      runStored({ fresh: true }); // stil verversen: wat er staat blijft zichtbaar
-    }
-  }
-
-  const allSpecCount = () => categories.reduce((sum, c) => sum + 1 + (c.subcategories || []).length, 0);
-
-  function allIsStale() {
-    try {
-      return Date.now() - Number(localStorage.getItem(ALL_REFRESHED_KEY) || 0) > ALL_REFRESH_MS;
-    } catch {
-      return false;
-    }
-  }
-  function markRefreshed() {
-    try { localStorage.setItem(ALL_REFRESHED_KEY, String(Date.now())); } catch { /* niet erg */ }
+    dbLoading = false;
+    // Alleen opnieuw tekenen als er iets veranderd is (het aantal getoonde kaarten blijft)
+    if (state.mode !== 'favorites' && (missingLists || db.size === 0 || JSON.stringify([...db]) !== before)) showSelection();
   }
 
   // ---- Rendering: cards ---------------------------------------------
@@ -782,6 +730,7 @@ export function initAhRecepten() {
   function renderFavoritesView() {
     suggestion.hide();
     if (favorites.length === 0) {
+      loadMoreBtn.classList.add('hidden');
       resultsEl.innerHTML = '';
       statusEl.textContent = 'Nog geen favorieten opgeslagen — klik op het hartje bij een recept.';
       return;
@@ -976,6 +925,7 @@ export function initAhRecepten() {
 
   // Sorteren/filteren tekent opnieuw wat er staat; op een leeg Zoeken-tabblad niet.
   function rerender() {
+    visibleCount = PAGE_SIZE;
     if (state.mode === 'favorites') renderFavoritesView();
     else if (state.mode !== 'search' || state.query) renderResults();
   }
@@ -1080,6 +1030,11 @@ export function initAhRecepten() {
   });
 
 
+  loadMoreBtn.addEventListener('click', () => {
+    visibleCount += PAGE_SIZE;
+    renderResults();
+  });
+
   // ---- Initial load --------------------------------------------------
   // Favorites are fetched in parallel instead of awaited first: a slow or
   // failing favorites request must never hold up the recipe grid itself.
@@ -1088,7 +1043,7 @@ export function initAhRecepten() {
     syncSortControls();
     renderTabs();
     renderSubcategoryChips();
-    runQuery();
+    loadDatabase();
     loadFavorites().then(() => {
       // Sync the hearts on whatever is already on screen (or re-render the
       // Favorieten tab if that's the one that's open by now).

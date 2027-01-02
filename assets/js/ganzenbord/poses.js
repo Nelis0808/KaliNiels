@@ -28,6 +28,30 @@ const hay = P('#f2cf73', 'M0 112q6-34 30-24 10-18 30-6 22-14 32 6 22-6 24 24z') 
 const bed = (y) => P('#8a5230', 'M-8 66h10v52H-8z') + P('#fff', `M2 ${y}q50-14 106 0v${114 - y}H2z`) + P('#3a7bc8', `M10 ${y + 10}q48-10 98 0v${104 - y}H10z`);
 const mud = (y) => P('#7a5230', `M-4 ${y + 14}q6-18 30-12 16-14 38-6 30-8 40 8 20 8 4 18-20 14-58 10-48 4-54-18z`) + C('#9a6a42', 24, y + 14, 5) + C('#9a6a42', 84, y + 18, 7);
 
+// De put: de gans zit ín de put (achterrand en gat erachter, voorwand ervoor, onderkant afgesneden).
+const RIM = 82; // hoogte van de putrand in ganscoördinaten
+const wellBack = () => `<ellipse cx="55" cy="${RIM}" rx="52" ry="15" fill="#a7b4c2" ${S}/><ellipse cx="55" cy="${RIM}" rx="43" ry="10" fill="#23476b" ${S}/>`;
+const wellFront = () => P('#a7b4c2', `M3 ${RIM}H12C14 ${RIM + 13} 96 ${RIM + 13} 98 ${RIM}H107V${RIM + 34}Q55 ${RIM + 54} 3 ${RIM + 34}z`)
+  + `<path d="M5 ${RIM + 22}q50 16 100 0M34 ${RIM + 13}v15M76 ${RIM + 13}v15M55 ${RIM + 31}v13M18 ${RIM + 29}v10M92 ${RIM + 29}v10" fill="none" ${S} stroke-width="2"/>`;
+let wellId = 0;
+/** Zet de romp lager en snijd alles onder de waterlijn weg. */
+function sinkIn(svg, depth) {
+  const torso = svg.querySelector('.gb-torso');
+  const id = `gbwell${(wellId += 1)}`;
+  const NS = 'http://www.w3.org/2000/svg';
+  const holder = document.createElementNS(NS, 'g');
+  holder.setAttribute('class', 'gb-sunk');
+  holder.setAttribute('clip-path', `url(#${id})`);
+  holder.innerHTML = `<clipPath id="${id}"><path d="M-60-80H170V${RIM}H98C96 ${RIM + 13} 14 ${RIM + 13} 12 ${RIM}H-60z"/></clipPath><g transform="translate(0 ${depth})"></g>`;
+  torso.replaceWith(holder);
+  holder.lastElementChild.append(torso);
+}
+/** Haal de gans weer uit de put. */
+function liftOut(svg) {
+  const holder = svg?.querySelector('.gb-sunk');
+  if (holder) holder.replaceWith(holder.querySelector('.gb-torso'));
+}
+
 /**
  * Per soort wachten: [bij 2 (of 3) beurten, bij 1 beurt]. Elk: front (over de gans),
  * cls (houding) en say (wat hij mompelt als hij overslaat).
@@ -40,8 +64,8 @@ const WAIT = {
     { front: (f) => bed(92) + arm(f, `<g transform="translate(102 34)">${P('#fff', 'M-10-10h20v18q-10 6-20 0z')}<path d="M10-4q10 2 0 10M-3-16q-4-6 0-10M5-16q-4-6 0-10" fill="none" ${S} stroke-width="2"/></g>`), say: 'Eerst ontbijt op bed.' }],
   modder: [{ front: () => mud(80) + `<g class="gb-drops" fill="#8fd8ff" stroke="${INK}" stroke-width="2"><path d="M46 8q8 12 0 14t0-14zM104 16q8 12 0 14t0-14z"/></g>`, say: 'Muurvast!' },
     { front: () => mud(96) + `<path d="M18 96l-12-16M96 98l14-14M30 92l-4-18" stroke="#7a5230" stroke-width="6" stroke-linecap="round"/>`, cls: 'is-pulling', say: 'Bijna... los!' }],
-  put: [{ front: () => P('#a7b4c2', 'M6 62h98v52q-49 14-98 0z') + `<path d="M6 80h98M6 98h98M36 62v18M76 80v18M50 98v18" ${S} stroke-width="2"/><ellipse cx="55" cy="62" rx="49" ry="10" fill="none" ${S}/>`, say: 'Hallooo? Iemand?' },
-    { front: (f) => P('#a7b4c2', 'M6 80h98v34q-49 14-98 0z') + `<path d="M6 98h98M50 80v18M76 98v18" ${S} stroke-width="2"/>` + arm(f, `<path d="M102 46V-40" stroke="#c99a5b" stroke-width="6" stroke-dasharray="9 4"/>`), cls: 'is-pulling', say: 'Een touw!' }],
+  put: [{ back: () => wellBack(), front: () => wellFront() + `<path d="M5 84V24M105 84V24" stroke="#8a5230" stroke-width="7" stroke-linecap="round"/>` + P('#c8482b', 'M-2 28L55-10l57 38z'), sink: 30, say: 'Hallooo? Iemand?' },
+    { back: () => wellBack(), front: (f) => wellFront() + arm(f, `<path d="M102 46V-40" stroke="#c99a5b" stroke-width="6" stroke-dasharray="9 4"/>`), sink: 26, cls: 'is-pulling', say: 'Een touw!' }],
   buik: [null, { front: () => P('#e0433a', 'M46 70q-6 30 10 34h18q14-6 8-34-8-8-18-4-10-6-18 4z') + P('#e0433a', 'M58 58h12v10H58z'), cls: 'is-queasy', say: 'Au, mijn buikje.' }],
   ei: [null, { front: () => P('#fff6dc', 'M56 18q4-18 18-18t16 18l-7-5-6 7-6-7-6 7z') + P('#ffd23f', 'M66 22q4 10 10 0z'), cls: 'is-dizzyface', say: 'Glibberig spul...' }],
 };
@@ -49,11 +73,15 @@ const WAIT = {
 /** Zet (of verwijder) de wachthouding van een gans. */
 export function setWait(token, player, kind, turns) {
   token.querySelectorAll('.gb-pose').forEach((n) => n.remove());
+  liftOut(token.querySelector('.gb-goose'));
   token.classList.remove('is-waiting', 'is-asleep', 'is-pulling', 'is-queasy', 'is-dizzyface');
   if (!turns) return '';
   const pair = WAIT[kind] || WAIT.slaap;
   const v = (turns > 1 ? pair[0] : pair[1]) || pair[1];
-  token.querySelector('.gb-goose').insertAdjacentHTML('beforeend', `<g class="gb-pose">${v.front(player.look.feather)}</g>`);
+  const svg = token.querySelector('.gb-goose');
+  if (v.sink) sinkIn(svg, v.sink);
+  if (v.back) svg.insertAdjacentHTML('afterbegin', `<g class="gb-pose">${v.back()}</g>`);
+  svg.insertAdjacentHTML('beforeend', `<g class="gb-pose">${v.front(player.look.feather)}</g>`);
   token.classList.add('is-waiting', ...(v.cls ? [v.cls] : []));
   return v.say;
 }

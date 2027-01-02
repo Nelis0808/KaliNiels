@@ -269,3 +269,25 @@
     animation: none;
   }
 }
+
+/* == INSTELLINGENBALK: taal en aantal letters naast elkaar == */
+.word-bar {
+  display: flex; flex-wrap: nowrap; justify-content: center; align-items: center; gap: var(--space-4);
+  width: max-content; max-width: calc(100vw - 16px); box-sizing: border-box;
+  position: relative; left: 50%; transform: translateX(-50%);
+  margin-bottom: var(--space-6); padding: var(--space-2) var(--space-4);
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-full);
+}
+.word-bar-group { display: flex; align-items: center; gap: var(--space-2); }
+.word-bar-group + .word-bar-group { border-left: 1px solid var(--color-border); padding-left: var(--space-4); }
+.word-bar .wordle-length-picker { flex-wrap: nowrap; }
+.word-bar .wordle-length-pill { width: 36px; height: 36px; flex: none; padding: 0; }
+
+/* smal scherm: kopjes weg en kleinere knoppen, zodat alles op 1 rij blijft */
+@media (max-width: 640px) {
+  .word-bar { gap: 6px; padding: 6px; }
+  .word-bar .wordle-settings-label { display: none; }
+  .word-bar-group, .word-bar .wordle-length-picker { gap: 3px; }
+  .word-bar-group + .word-bar-group { padding-left: 6px; }
+  .word-bar .wordle-length-pill { width: min(32px, calc((100vw - 78px) / 9)); height: 32px; font-size: .8rem; }
+}

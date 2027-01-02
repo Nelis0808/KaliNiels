@@ -1,0 +1,27 @@
+/* =============================================================
+   PAGE: WOORDLADDER (games/woordladder.html)
+   Vakjes, toetsenbord en keuzeknoppen komen uit wordle.css.
+   ============================================================= */
+#woordladderApp { width: min(94%, var(--container-narrow)); margin-inline: auto; text-align: center; }
+
+.wl-goal-label { font-weight: 600; color: var(--color-text-muted); margin-bottom: var(--space-2); }
+
+/* elke rij: stapnummer links, woord precies in het midden */
+.wl-row { display: grid; grid-template-columns: 44px auto 44px; justify-content: center; align-items: center; margin-bottom: var(--space-2); }
+.wl-step { font-size: .8rem; font-weight: 700; color: var(--color-text-muted); }
+.wl-word, #wlGoal { display: grid; grid-template-columns: repeat(var(--wordle-cols, 4), clamp(40px, 11vw, 52px)); gap: 6px; }
+#wlGoal { justify-content: center; margin-bottom: var(--space-6); }
+#wlLadder { margin-bottom: var(--space-6); }
+
+.wl-cell-goal { border-style: dashed; border-color: var(--color-primary); }
+.wl-pick { font-family: var(--font-display); cursor: pointer; padding: 0; }
+.wl-pick:hover { transform: translateY(-2px); }
+.wl-pick[aria-pressed='true'] { outline: 3px solid var(--color-primary); outline-offset: 1px; }
+.wl-input .wordle-cell { border-style: dashed; }
+.wl-status-error { color: var(--color-danger); }
+.wl-status-win { color: var(--color-success); font-weight: 700; }
+#woordladderApp .ttt-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-6); }
+#woordladderApp .ttt-actions button:disabled { opacity: .45; cursor: default; }
+
+.wl-input .wl-cell-target { outline: 3px solid var(--color-primary); outline-offset: 1px; }
+.wl-key-arrow { flex: 0 0 52px; max-width: 52px; height: 60px; border-radius: var(--radius-full); }

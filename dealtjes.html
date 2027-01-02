@@ -12,6 +12,7 @@
 <html lang="nl">
 <head>
   <meta charset="UTF-8">
+  <script src="assets/js/boot.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex, nofollow">
@@ -61,6 +62,10 @@
       <div class="dl-toolbar">
         <button type="button" id="dlAddCategory" class="btn btn-primary">➕ Nieuwe categorie</button>
         <button type="button" id="dlTodayToggle" class="btn btn-outline" aria-pressed="false">📍 Alleen vandaag</button>
+        <label class="dl-search">
+          <span class="sr-only">Zoeken in dealtjes</span>
+          <input type="search" id="dlSearch" placeholder="🔎 Zoeken…" maxlength="80" autocomplete="off">
+        </label>
         <!-- Weergave: elke categorie apart, of alles samen in één blok per dag -->
         <div class="dl-view-toggle" role="group" aria-label="Weergave">
           <button type="button" id="dlViewCategories" class="btn btn-outline" aria-pressed="true">📂 Per categorie</button>

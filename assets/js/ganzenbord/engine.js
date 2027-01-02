@@ -81,10 +81,13 @@ const BASKET = [
   ['Er zit een Gouden Veer in!', (c) => { c.player.feather = true; status(c.events, c.player); }],
 ];
 
+export const UFO = { min: 24, max: 120 };
+
 // Nieuw vaktype? Voeg hier een regel toe. Geef ook TILE_STYLE (board-view.js) een kleur.
 export const EFFECTS = {
   hok() {},
-  finish(c) { c.jump(c.tile.to); },
+  // lopen tot het vak vóór het resort; daar volgt dezelfde duik als bij een gewone finish
+  finish(c) { c.step(c.tile.to - 1 - c.player.pos, 1, false); c.player.pos = c.tile.to; },
   gans(c) { const e = c.dir < 0 && c.events.filter((x) => x.type === 'tile').pop(); if (e) e.tile = { ...e.tile, bad: true, title: 'Gans in je nek!', text: 'Oei… je loopt achteruit, dus je gaat nog een keer je worp terug.' }; c.player.stats.geese += 1; c.step(c.roll, c.dir, true); },
   wacht(c) { setSkip(c.events, c.player, c.tile.turns, c.tile.art); },
   tegenwind(c) { c.step(c.roll, -1, true); }, // loop je worp terug
@@ -102,7 +105,11 @@ export const EFFECTS = {
     const near = ponds.filter((_, k) => k !== here && Math.abs(k - here) <= 2);
     c.move(near[rand(c.rng, near.length)], 'vijver');
   },
-  ufo(c) { c.move(1 + rand(c.rng, c.mode.lastTile - 1), 'ufo'); },
+  ufo(c) {
+    // de ufo zet je neer tussen vak 24 en vak 120 (beide inclusief), nooit op je eigen vak
+    const spots = Array.from({ length: UFO.max - UFO.min + 1 }, (_, i) => UFO.min + i).filter((n) => n !== c.player.pos);
+    c.move(spots[rand(c.rng, spots.length)], 'ufo');
+  },
   ballon(c) { c.move(c.player.pos + c.tile.steps, 'balloon'); },
   magneet(c) {
     const ahead = active(c.state, c.player).filter((o) => o.pos > c.player.pos).sort((a, b) => a.pos - b.pos)[0];

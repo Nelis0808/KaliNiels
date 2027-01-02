@@ -65,7 +65,6 @@ export function initProducten() {
   const viewCategoriesBtn = qs('#prViewCategories', root);
   const viewAllBtn = qs('#prViewAll', root);
   const addCategoryBtn = qs('#prAddCategory', root);
-  const addProductBtn = qs('#prAddProduct', root);
   const overlay = document.getElementById('prModalOverlay');
   const modalTitle = document.getElementById('prModalTitle');
   const modalBody = document.getElementById('prModalBody');
@@ -628,14 +627,11 @@ export function initProducten() {
     qs('[data-f="name"]', form).focus();
   }
 
-  // ---- Product toevoegen vanuit de toolbar / Alles samen -----------------
+  // ---- Product toevoegen vanuit Alles samen ------------------------------
 
   function startAddProduct() {
-    if (data.categories.length === 0) {
-      setStatus('Maak eerst een categorie aan om een product in te zetten.', true);
-      openCategoryModal(null);
-      return;
-    }
+    // Een product komt altijd in een bestaande categorie (net als bij Dealtjes)
+    if (data.categories.length === 0) return;
     setStatus('');
     const preferred = selectedCat !== ALL ? getCat(selectedCat) : null;
     if (preferred) { openProductModal(preferred.id, null); return; }
@@ -671,7 +667,6 @@ export function initProducten() {
   // ---- Wiring --------------------------------------------------------
 
   addCategoryBtn.addEventListener('click', () => openCategoryModal(null));
-  addProductBtn.addEventListener('click', startAddProduct);
 
   searchEl.addEventListener('input', () => { query = searchEl.value.trim(); render(); });
   viewCategoriesBtn.addEventListener('click', () => { viewMode = 'categories'; saveUi(); render(); });
