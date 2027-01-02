@@ -990,7 +990,7 @@ button.qx-fail { padding: 0; font: inherit; cursor: default; transition: transfo
 /* == VOLLEDIG SCHERM == */
 body.qx-fullscreen [data-include], body.qx-fullscreen .navbar, body.qx-fullscreen .hero, body.qx-fullscreen .ttt-back, body.qx-fullscreen .skip-link { display: none; }
 body.qx-fullscreen { overflow: hidden; }
-body.qx-fullscreen #qxApp { position: fixed; inset: 0; z-index: 1000; width: 100%; max-width: 100%; margin: 0; padding: 10px; overflow: auto; background: var(--color-bg); }
+body.qx-fullscreen #qxApp { position: fixed; inset: 0; z-index: 1000; width: 100%; max-width: 100%; margin: 0; padding: max(10px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); overflow: auto; background: var(--color-bg); }
 body.qx-fullscreen .qx-game:not(.hidden) { min-height: 0; max-width: 940px; margin-inline: auto; }
 body.qx-fullscreen .qx-tools { margin-bottom: var(--space-3); }
 

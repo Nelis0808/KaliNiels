@@ -151,7 +151,7 @@
 /* ---- volledig scherm ---- */
 body.gb-fullscreen [data-include], body.gb-fullscreen .navbar, body.gb-fullscreen .gb-hero, body.gb-fullscreen .ttt-back, body.gb-fullscreen .skip-link { display: none; }
 body.gb-fullscreen { overflow: hidden; }
-body.gb-fullscreen .gb-container { position: fixed; inset: 0; z-index: 1000; width: 100%; max-width: 100%; margin: 0; padding: 8px; display: flex; flex-direction: column; overflow: auto; background: var(--color-bg); }
+body.gb-fullscreen .gb-container { position: fixed; inset: 0; z-index: 1000; width: 100%; max-width: 100%; margin: 0; padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; overflow: auto; background: var(--color-bg); }
 body.gb-fullscreen .gb-game:not(.hidden) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 body.gb-fullscreen .gb-main { flex: 1; height: auto; min-height: 0; }
 

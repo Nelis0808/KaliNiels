@@ -27,7 +27,7 @@ import { initLayout } from './modules/layout.js';
 import { revealWhenReady } from './modules/page-ready.js';
 import { initLoadingToast } from './modules/loading-toast.js';
 import { initTheme, initColorTheme } from './modules/theme.js';
-import { initMobileMenu, initScrolledShadow, initSmoothScroll, initBackToTop, initActiveNavLink } from './modules/navbar.js';
+import { initMobileMenu, initScrolledShadow, initSmoothScroll, initBackToTop, initActiveNavLink, initAppBack } from './modules/navbar.js';
 import { initNavDropdown } from './modules/nav-dropdown.js';
 import { initSettingsDropdown } from './modules/settings-dropdown.js';
 import { initProfileDropdown } from './modules/profile-dropdown.js';
@@ -153,6 +153,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   safeInit('initMobileMenu', initMobileMenu);
   safeInit('initScrolledShadow', initScrolledShadow);
   safeInit('initActiveNavLink', initActiveNavLink);
+  safeInit('initAppBack', initAppBack);
   safeInit('initSmoothScroll', initSmoothScroll);
   safeInit('initBackToTop', initBackToTop);
   safeInit('initRevealOnScroll', initRevealOnScroll);

@@ -161,3 +161,18 @@ function alignWithLastBlock(button) {
   });
   schedule(true);
 }
+
+/** Terugknop in de app-weergave (beginscherm), op elke pagina behalve Home. */
+export function initAppBack() {
+  const button = document.getElementById('appBackBtn');
+  const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+  const home = new URL('../../../index.html', import.meta.url).pathname;
+  const isHome = [home, home.replace('index.html', '')].includes(window.location.pathname);
+  if (!button || !standalone || isHome) return;
+
+  button.hidden = false;
+  button.addEventListener('click', () => {
+    if (window.history.length > 1) window.history.back();
+    else window.location.href = home;
+  });
+}
